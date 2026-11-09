@@ -1,0 +1,42 @@
+{
+  "name": "a-big-engine-ssr",
+  "version": "1.0.0",
+  "description": "Server-side rendering setup for A Big Engine.",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "lint": "tsc --noEmit",
+    "dev:api": "cross-env PORT=3001 node --env-file=.env.local server.js",
+    "dev:worker": "wrangler dev",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "start": "node --env-file=.env.local server.js",
+    "db:generate": "dotenv -e .env.local -- drizzle-kit generate",
+    "db:migrate": "dotenv -e .env.local -- drizzle-kit migrate",
+    "db:migrate-neon": "dotenv -e .env.local -- node scripts/with-neon.mjs npx drizzle-kit migrate",
+    "db:migrate-sheets": "node --env-file=.env.local scripts/migrate-user-data.mjs",
+    "db:migrate-sheets-neon": "dotenv -e .env.local -- node scripts/with-neon.mjs node scripts/migrate-user-data.mjs",
+    "db:migrate-main-content": "node --env-file=.env.local scripts/migrate-main-content.mjs",
+    "db:migrate-main-content-neon": "dotenv -e .env.local -- node scripts/with-neon.mjs node scripts/migrate-main-content.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "@googlemaps/js-api-loader": "^2.1.3",
+    "@neondatabase/serverless": "^0.10.4",
+    "cross-env": "^7.0.3",
+    "drizzle-orm": "^0.36.4",
+    "express": "^4.18.2",
+    "node-fetch": "^3.3.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "@types/pg": "^8.23.1",
+    "dotenv-cli": "^7.4.2",
+    "drizzle-kit": "^0.28.1",
+    "pg": "^8.23.0",
+    "typescript": "^5.3.3",
+    "vite": "^5.1.0",
+    "wrangler": "^3.90.0"
+  }
+}

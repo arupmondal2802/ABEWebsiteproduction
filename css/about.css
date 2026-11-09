@@ -1,0 +1,184 @@
+
+.about-us-container {
+    background-color: var(--bg-secondary);
+}
+.about-us-hero-new {
+    position: relative;
+    width: 100%;
+    height: 50vh;
+    min-height: 300px;
+    max-height: 450px;
+    background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url('https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Banners/abigenginetechnicialcheckingcarengine.webp') no-repeat center center/cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--text-inverted);
+}
+.about-us-hero-new h1 {
+    font-size: clamp(2.5rem, 6vw, 4rem);
+    font-weight: 700;
+    text-shadow: 2px 2px 8px rgba(0,0,0,0.6);
+}
+.about-us-content-wrapper {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 80px 5%;
+}
+.about-section {
+    margin-bottom: 80px;
+}
+.about-us-container .section-title {
+    font-size: 32px;
+    color: var(--brand-primary);
+    text-align: center;
+    margin-bottom: 20px;
+}
+.about-us-container .section-subtitle {
+    font-size: 16px;
+    color: var(--text-secondary);
+    text-align: center;
+    max-width: 700px;
+    margin: 0 auto 50px;
+    line-height: 1.6;
+}
+.about-mission-section {
+    text-align: center;
+    padding: 60px 20px;
+    background-color: var(--bg-tertiary);
+    border-radius: 12px;
+}
+.about-mission-section .section-title {
+    margin-bottom: 15px;
+}
+.about-mission-section p {
+    font-size: clamp(1.1rem, 2.5vw, 1.25rem);
+    font-weight: 500;
+    max-width: 800px;
+    margin: 0 auto;
+    line-height: 1.7;
+    color: var(--text-primary);
+}
+.difference-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 30px;
+}
+.difference-card {
+    background: var(--bg-secondary);
+    padding: 30px;
+    border-radius: 12px;
+    text-align: center;
+    border: 1px solid var(--border-tertiary);
+    transition: transform 0.3s, box-shadow 0.3s;
+}
+.difference-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 10px 25px var(--shadow-color);
+}
+.difference-card .card-icon {
+    font-size: 36px;
+    color: var(--brand-accent);
+    margin-bottom: 20px;
+}
+.difference-card h3 {
+    font-size: 20px;
+    color: var(--brand-primary);
+    margin-bottom: 10px;
+}
+.difference-card p {
+    font-size: 15px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+.founder-section {
+    display: flex;
+    gap: 40px;
+    align-items: center;
+    background: var(--bg-tertiary);
+    padding: 50px;
+    border-radius: 12px;
+}
+.founder-image {
+    width: 200px;
+    height: 200px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 5px solid var(--bg-secondary);
+    box-shadow: 0 5px 15px var(--shadow-color);
+}
+.founder-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.founder-quote blockquote {
+    font-size: 18px;
+    font-style: italic;
+    line-height: 1.7;
+    border-left: 4px solid var(--brand-accent);
+    padding-left: 20px;
+    margin: 0 0 20px;
+    color: var(--text-primary);
+}
+.founder-quote cite {
+    font-weight: bold;
+    font-style: normal;
+    color: var(--brand-primary);
+}
+.founder-quote cite span {
+    display: block;
+    font-weight: normal;
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+.values-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 30px;
+}
+.value-card {
+    text-align: center;
+}
+.value-card .card-icon {
+    font-size: 40px;
+    color: var(--brand-primary);
+    margin-bottom: 15px;
+}
+.value-card h3 {
+    font-size: 22px;
+    color: var(--text-primary);
+}
+.about-us-cta {
+    background: var(--brand-primary);
+    color: var(--text-inverted);
+    text-align: center;
+    padding: 60px 20px;
+}
+.about-us-cta h2 {
+    font-size: 32px;
+    margin-bottom: 15px;
+}
+.about-us-cta p {
+    max-width: 600px;
+    margin: 0 auto 30px;
+    opacity: 0.9;
+}
+.about-us-cta .btn {
+    background: var(--brand-accent);
+    border-color: var(--brand-accent);
+    color: var(--brand-accent-text);
+    animation: none;
+    opacity: 1;
+}
+.about-us-cta .btn:hover {
+    background: transparent;
+    border-color: var(--text-inverted);
+    color: var(--text-inverted);
+}
+
+@media (max-width: 576px) {
+    .about-us-content-wrapper { padding: 40px 5%; }
+    .about-section { margin-bottom: 60px; }
+}

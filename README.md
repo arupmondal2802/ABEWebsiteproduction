@@ -1,11 +1,21 @@
-<div align="center">
+# A Big Engine - Backend Setup Guide
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+This project uses a two-backend system to enhance security and organization by separating public-facing content from private user data. You will need to deploy **two separate Google Apps Scripts** from the same `Code.gs` file, but with different configurations.
 
-  <h1>Built with AI Studio</h2>
+Please follow the guides below in order.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+---
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+### 1. Main Content Backend Setup
 
-</div>
+This backend manages all public content, such as services, reels, testimonials, the car database, and handles all media uploads to Cloudflare R2.
+
+**➡️ [Follow the Main Content Backend Setup Guide](./README-main-backend.md)**
+
+---
+
+### 2. User Data Backend Setup
+
+This is a separate, dedicated backend that securely manages all sensitive user information, including user profiles and order history.
+
+**➡️ [Follow the User Data Backend Setup Guide](./README-user-data-backend.md)**

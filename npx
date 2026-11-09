@@ -1,0 +1,7 @@
+
+ ⛅️ wrangler 4.45.2 (update available 4.64.0)
+─────────────────────────────────────────────
+? Enter the production branch name:
+🤖 Using default value in non-interactive context: production
+✨ Successfully created the 'abgwebsite' project. It will be available at https://abgwebsite.pages.dev/ once you create your first deployment.
+To deploy a folder of assets, run 'wrangler pages deploy [directory]'.

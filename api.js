@@ -1,0 +1,389 @@
+import * as state from './state.js';
+import { showLoadingOverlay } from './dom-helpers.js';
+import { showNotification } from './lib/utils.js';
+
+// --- Main Content backend (services/homepage/car database) — Cloudflare Worker + Postgres, same-origin ---
+// Keep the exact throw-on-failure contract these four functions always had (do not route through
+// the fallback-swallowing apiGet helper below) — callers already have their own error handling
+// built around "throws".
+
+export const fetchHomepageData = async () => {
+  const response = await fetch('/api/content/homepage', { method: 'GET', credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+  const data = await response.json();
+  if (data.status !== 'success') throw new Error(data.message);
+  // Banners are admin-managed (pages/adminHomepageContent.js) — previously 4 hardcoded promo
+  // banners were force-prepended here on every load, so an admin's real edits to those same
+  // "home-body" slots never appeared on the site (the admin table already excluded these from
+  // its list, since they have no id — see loadHomepageContentData's filter). Trust the DB.
+  return { reels: data.reels || [], testimonials: data.testimonials || [], banners: data.banners || [] };
+};
+
+export const fetchServicesByCategory = async (category) => {
+  const url = new URL('/api/content/services', location.origin);
+  url.searchParams.set('category', category);
+  const response = await fetch(url.pathname + url.search, { method: 'GET', credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+  const data = await response.json();
+  if (data.status !== 'success') throw new Error(data.message);
+  return data.services || [];
+};
+
+export const fetchAllServices = async () => {
+  const response = await fetch('/api/content/services', { method: 'GET', credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+  const data = await response.json();
+  if (data.status !== 'success') throw new Error(data.message);
+  return data.services || [];
+};
+
+export const fetchCarDatabase = async () => {
+  try {
+    const response = await fetch('/api/content/car-data', { method: 'GET', credentials: 'same-origin' });
+    if (!response.ok) { const errorText = await response.text(); throw new Error(`Server responded with ${response.status}: ${errorText}`); }
+    const result = await response.json();
+    if (result.status !== 'success') { throw new Error(result.message || 'An unknown error occurred on the backend.'); }
+    state.setCarDatabase(result.carData || null);
+    return result.carData || null;
+  } catch (error) {
+    console.error(`Error fetching car database:`, error);
+    throw error;
+  }
+};
+
+// --- User Data backend — Cloudflare Worker + Postgres, same-origin ---
+
+const handleSessionExpired = () => {
+  if (state.isLoggedIn) {
+    state.setLoggedIn(false, null);
+    showNotification('Your session has expired. Please log in again.', 'error');
+  }
+};
+
+// Silent GET — mirrors the old pattern of background-loading public data: log and fall back
+// rather than surfacing an error notification for read-only, non-critical fetches.
+const apiGet = async (path, fallback) => {
+  try {
+    const response = await fetch(path, { method: 'GET', credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+    const data = await response.json();
+    if (data.status !== 'success') throw new Error(data.message);
+    return data;
+  } catch (e) {
+    console.error(`Failed to GET ${path}:`, e);
+    return fallback;
+  }
+};
+
+// Write (POST/PUT/DELETE/PATCH) — shows a notification and returns {success:false} on failure,
+// same contract the old postToBackend() gave every save/delete call site in this codebase.
+const apiWrite = async (method, path, payload, loadingMessage) => {
+  if (loadingMessage) showLoadingOverlay(true, loadingMessage);
+  try {
+    const response = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload ?? {}),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) handleSessionExpired();
+    if (!response.ok || (result.status !== 'success' && result.status !== 'notFound')) {
+      throw new Error(result.message || `Server responded with ${response.status}`);
+    }
+    return { success: true, data: result };
+  } catch (error) {
+    console.error(`Error on ${method} ${path}:`, error);
+    showNotification(`Failed to save data: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    return { success: false, data: null };
+  } finally {
+    if (loadingMessage) showLoadingOverlay(false);
+  }
+};
+
+export const fetchReviews = async () => {
+  const data = await apiGet('/api/user-data/reviews', { reviews: [] });
+  return data.reviews || [];
+};
+
+export const fetchAllData = async (showOverlay = true) => {
+  if (showOverlay) showLoadingOverlay(true, 'Refreshing all data...');
+  try {
+    const [homepageData, allServices, carData, reviewsData, hubsData, slotBlocksData] = await Promise.all([fetchHomepageData(), fetchAllServices(), fetchCarDatabase(), fetchReviews(), fetchHubs(), fetchSlotBlocks()]);
+    state.setReels(homepageData.reels);
+    state.setTestimonials(homepageData.testimonials);
+    state.setBanners(homepageData.banners);
+    state.setServices(allServices);
+    state.setCarDatabase(carData);
+    state.setReviews(reviewsData);
+    state.setHubs(hubsData);
+    state.setSlotBlocks(slotBlocksData);
+  } catch (error) {
+    console.error('Failed to refresh all data:', error);
+    throw error;
+  } finally {
+    if (showOverlay) showLoadingOverlay(false);
+  }
+};
+
+// Identity now comes from the server-verified session cookie, not a client-supplied mobile —
+// see components/modals/authModal.js's post-OTP server verification step.
+export const fetchUserData = async () => {
+  showLoadingOverlay(true, 'Fetching your data...');
+  try {
+    const response = await fetch('/api/user-data/profile', { method: 'GET', credentials: 'same-origin' });
+    if (response.status === 401) return null;
+    if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+    const result = await response.json();
+    if (result.status === 'notFound') return null;
+    if (result.status !== 'success') throw new Error(result.message || 'Failed to get user data.');
+    return { profile: result.profile, orders: result.orders || [] };
+  } catch (error) {
+    console.error('Error fetching user data:', error);
+    throw error;
+  } finally {
+    showLoadingOverlay(false);
+  }
+};
+
+export const saveNewOrder = async (orders) => {
+  const result = await apiWrite('POST', '/api/user-data/orders', orders, 'Saving your order...');
+  return result.success ? orders : null;
+};
+
+export const saveReview = async (review) => {
+  if (!state.userDetails) { showNotification('You must be logged in to leave a review.', 'error'); return false; }
+  const payload = { ...review, userName: `${state.userDetails.firstName} ${state.userDetails.lastName}`.trim() };
+  const result = await apiWrite('POST', '/api/user-data/reviews', payload, 'Submitting your review...');
+  return result.success;
+};
+
+// The Worker's saveProfile route reads firstName/lastName/carNumber/selectedVariant/addresses
+// directly off the body (selectedVariant nested, same shape state.userDetails already has) and
+// derives the mobile from the session — no flattening into car_* fields needed client-side
+// anymore, that mapping now happens server-side.
+export const saveCurrentUserProfile = async () => {
+  if (!state.userDetails) return false;
+  const result = await apiWrite('PUT', '/api/user-data/profile', state.userDetails, 'Saving profile...');
+  return result.success;
+};
+
+export const saveEnquiry = async (enquiryData) => {
+  const result = await apiWrite('POST', '/api/user-data/enquiries', enquiryData, 'Submitting your enquiry...');
+  return result.success;
+};
+
+export const fetchHubs = async () => {
+  const data = await apiGet('/api/user-data/hubs', { hubs: [] });
+  return data.hubs || [];
+};
+
+export const fetchSlotBlocks = async () => {
+  const data = await apiGet('/api/user-data/slot-blocks', { slotBlocks: [] });
+  return data.slotBlocks || [];
+};
+
+export const getBookingCounts = async (hubId, date) => {
+  const params = new URLSearchParams({ hubId, date });
+  const data = await apiGet(`/api/user-data/booking-counts?${params}`, { counts: {} });
+  return data.counts || {};
+};
+
+export const saveHub = async (hubData) => {
+  const result = await apiWrite('PUT', `/api/user-data/hubs/${encodeURIComponent(hubData.hubId)}`, hubData, 'Saving hub...');
+  return result.success;
+};
+
+export const deleteHub = async (hubId) => {
+  const result = await apiWrite('DELETE', `/api/user-data/hubs/${encodeURIComponent(hubId)}`, undefined, 'Deleting hub...');
+  return result.success;
+};
+
+export const saveSlotBlock = async (blockData) => {
+  const result = await apiWrite('POST', '/api/user-data/slot-blocks', blockData, 'Saving block...');
+  return result.success;
+};
+
+export const deleteSlotBlock = async (blockId) => {
+  const result = await apiWrite('DELETE', `/api/user-data/slot-blocks/${encodeURIComponent(blockId)}`, undefined, 'Deleting block...');
+  return result.success;
+};
+
+export const fetchCoupons = async () => {
+  const data = await apiGet('/api/user-data/coupons', { coupons: [] });
+  return data.coupons || [];
+};
+
+export const saveCoupon = async (couponData) => {
+  const result = await apiWrite('PUT', `/api/user-data/coupons/${encodeURIComponent(couponData.code)}`, couponData, 'Saving coupon...');
+  return result.success;
+};
+
+export const deleteCoupon = async (code) => {
+  const result = await apiWrite('DELETE', `/api/user-data/coupons/${encodeURIComponent(code)}`, undefined, 'Deleting coupon...');
+  return result.success;
+};
+
+export const fetchAddonAvailability = async () => {
+  const data = await apiGet('/api/user-data/addon-availability', { addonAvailability: [] });
+  return data.addonAvailability || [];
+};
+
+export const saveAddonAvailability = async (addonAvailabilityData) => {
+  const result = await apiWrite('PUT', `/api/user-data/addon-availability/${encodeURIComponent(addonAvailabilityData.id)}`, addonAvailabilityData, 'Saving availability...');
+  return result.success;
+};
+
+// --- Auth ---
+
+// Verifies the MSG91 widget's access-token server-side and establishes the httpOnly customer
+// session cookie. Returns the mobile number the server confirmed, or null on failure.
+export const verifyOtpWithServer = async (accessToken) => {
+  try {
+    const response = await fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ accessToken }),
+    });
+    const result = await response.json();
+    if (!response.ok || result.status !== 'success') return null;
+    return result.mobile;
+  } catch (error) {
+    console.error('Error verifying OTP with server:', error);
+    return null;
+  }
+};
+
+export const customerLogout = async () => {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); }
+  catch (error) { console.error('Error logging out:', error); }
+};
+
+export const adminLogin = async (password) => {
+  try {
+    const response = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password }),
+    });
+    const result = await response.json();
+    return { success: response.ok && result.status === 'success', message: result.message };
+  } catch (error) {
+    console.error('Error logging in as admin:', error);
+    return { success: false, message: 'Could not reach the server.' };
+  }
+};
+
+export const adminLogout = async () => {
+  try { await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }); }
+  catch (error) { console.error('Error logging out:', error); }
+};
+
+// The real admin session lives in an httpOnly cookie the page's own JS can't read, so this is
+// the only reliable way for the admin panel to know "am I currently logged in" on page load.
+export const adminCheckSession = async () => {
+  try {
+    const response = await fetch('/api/admin/me', { method: 'GET', credentials: 'same-origin' });
+    return response.ok;
+  } catch (error) {
+    console.error('Error checking admin session:', error);
+    return false;
+  }
+};
+
+export const changeAdminPassword = async (currentPassword, newPassword) => {
+  try {
+    const response = await fetch('/api/admin/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const result = await response.json().catch(() => ({}));
+    return { success: response.ok && result.status === 'success', message: result.message };
+  } catch (error) {
+    console.error('Error changing admin password:', error);
+    return { success: false, message: 'Could not reach the server.' };
+  }
+};
+
+// --- Main Content admin CRUD (services / homepage content / car database) ---
+
+export const saveService = async (serviceData) => {
+  const result = await apiWrite('PUT', `/api/content/services/${encodeURIComponent(serviceData.id)}`, serviceData, 'Saving service...');
+  return result.success;
+};
+
+export const deleteService = async (id) => {
+  const result = await apiWrite('DELETE', `/api/content/services/${encodeURIComponent(id)}`, undefined, 'Deleting service...');
+  return result.success;
+};
+
+export const saveReel = async (reelData) => {
+  const path = reelData.id ? `/api/content/reels/${reelData.id}` : '/api/content/reels';
+  const result = await apiWrite(reelData.id ? 'PUT' : 'POST', path, reelData, 'Saving reel...');
+  return result.success;
+};
+export const deleteReel = async (id) => (await apiWrite('DELETE', `/api/content/reels/${id}`, undefined, 'Deleting reel...')).success;
+
+export const saveTestimonial = async (testimonialData) => {
+  const path = testimonialData.id ? `/api/content/testimonials/${testimonialData.id}` : '/api/content/testimonials';
+  const result = await apiWrite(testimonialData.id ? 'PUT' : 'POST', path, testimonialData, 'Saving testimonial...');
+  return result.success;
+};
+export const deleteTestimonial = async (id) => (await apiWrite('DELETE', `/api/content/testimonials/${id}`, undefined, 'Deleting testimonial...')).success;
+
+export const saveBanner = async (bannerData) => {
+  const path = bannerData.id ? `/api/content/banners/${bannerData.id}` : '/api/content/banners';
+  const result = await apiWrite(bannerData.id ? 'PUT' : 'POST', path, bannerData, 'Saving banner...');
+  return result.success;
+};
+export const deleteBanner = async (id) => (await apiWrite('DELETE', `/api/content/banners/${id}`, undefined, 'Deleting banner...')).success;
+
+// Public read (the storefront needs it too), so it uses the silent-fallback apiGet: if categories
+// fail to load the Products page still renders, just without the category strip/shelves.
+export const fetchProductCategories = async () => {
+  const data = await apiGet('/api/content/product-categories', { productCategories: [] });
+  return data.productCategories || [];
+};
+export const saveProductCategory = async (categoryData) => {
+  const path = categoryData.id ? `/api/content/product-categories/${categoryData.id}` : '/api/content/product-categories';
+  const result = await apiWrite(categoryData.id ? 'PUT' : 'POST', path, categoryData, 'Saving category...');
+  return result.success;
+};
+export const deleteProductCategory = async (id) => (await apiWrite('DELETE', `/api/content/product-categories/${id}`, undefined, 'Deleting category...')).success;
+
+export const fetchCarBrandsAdmin = async () => {
+  const data = await apiGet('/api/content/car-brands', { carBrands: [] });
+  return data.carBrands || [];
+};
+export const saveCarBrand = async (brandData) => {
+  const path = brandData.id ? `/api/content/car-brands/${brandData.id}` : '/api/content/car-brands';
+  const result = await apiWrite(brandData.id ? 'PUT' : 'POST', path, brandData, 'Saving brand...');
+  return result.success;
+};
+export const deleteCarBrand = async (id) => (await apiWrite('DELETE', `/api/content/car-brands/${id}`, undefined, 'Deleting brand...')).success;
+
+export const fetchCarModelsAdmin = async () => {
+  const data = await apiGet('/api/content/car-models', { carModels: [] });
+  return data.carModels || [];
+};
+export const saveCarModel = async (modelData) => {
+  const path = modelData.id ? `/api/content/car-models/${modelData.id}` : '/api/content/car-models';
+  const result = await apiWrite(modelData.id ? 'PUT' : 'POST', path, modelData, 'Saving model...');
+  return result.success;
+};
+export const deleteCarModel = async (id) => (await apiWrite('DELETE', `/api/content/car-models/${id}`, undefined, 'Deleting model...')).success;
+
+export const fetchCarVariantsAdmin = async () => {
+  const data = await apiGet('/api/content/car-variants', { carVariants: [] });
+  return data.carVariants || [];
+};
+export const saveCarVariant = async (variantData) => {
+  const path = variantData.id ? `/api/content/car-variants/${variantData.id}` : '/api/content/car-variants';
+  const result = await apiWrite(variantData.id ? 'PUT' : 'POST', path, variantData, 'Saving variant...');
+  return result.success;
+};
+export const deleteCarVariant = async (id) => (await apiWrite('DELETE', `/api/content/car-variants/${id}`, undefined, 'Deleting variant...')).success;

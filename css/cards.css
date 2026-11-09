@@ -1,0 +1,576 @@
+
+/* ....................... Service Box (Home & Mobile Grid) ...................... */
+.service-box {
+    background: var(--bg-secondary, #ffffff);
+    border: 1px solid var(--border-secondary, #edf2f7);
+    border-radius: 20px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+    padding: 14px 8px 12px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), border-color 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+    min-height: 145px;
+    box-sizing: border-box;
+    text-decoration: none;
+    color: inherit;
+}
+a.service-box {
+    text-decoration: none;
+    color: inherit;
+}
+.service-box:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.08);
+    border-color: #cbd5e1;
+}
+.service-box:active {
+    transform: scale(0.97);
+}
+
+.service-box-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-primary, #0f172a);
+    line-height: 1.25;
+    text-align: center;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    word-break: break-word;
+}
+
+.service-box img {
+    width: 68px;
+    height: 62px;
+    object-fit: contain;
+    margin-top: auto;
+    margin-bottom: 2px;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    display: block;
+}
+.service-box:hover img {
+    transform: scale(1.1);
+}
+
+.service-box-icon-wrap {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background-color: #eef2ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: auto;
+    margin-bottom: 6px;
+    transition: transform 0.3s ease, background-color 0.2s ease;
+}
+.service-box:hover .service-box-icon-wrap {
+    transform: scale(1.1);
+    background-color: #e0e7ff;
+}
+
+/* Coming Soon variant */
+.service-box--coming-soon {
+    cursor: default;
+    opacity: 0.95;
+}
+
+.service-box .coming-soon-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: linear-gradient(135deg, #f97316, #ef4444);
+    color: #fff;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+    white-space: nowrap;
+    z-index: 2;
+}
+
+@media (max-width: 420px) {
+    .service-box {
+        padding: 10px 4px 10px 4px;
+        min-height: 132px;
+        border-radius: 16px;
+    }
+    .service-box-title {
+        font-size: 11.5px;
+        min-height: 28px;
+    }
+    .service-box img {
+        width: 56px;
+        height: 50px;
+    }
+    .service-box-icon-wrap {
+        width: 40px;
+        height: 40px;
+        margin-bottom: 4px;
+    }
+}
+
+/* ....................... How-It-Works Box ...................... */
+.how-box {
+    flex: 1 1 220px;
+    background: var(--bg-tertiary);
+    padding: 30px;
+    border-radius: 16px;
+    border: 1px solid var(--border-secondary);
+    border-bottom: 4px solid var(--border-primary);
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), border-bottom-width 0.2s ease-out;
+    text-align: center;
+}
+.how-box:hover { transform: translateY(-8px); box-shadow: 0 15px 30px rgba(0,0,0,0.1); }
+.how-box:active { transform: translateY(1px); border-bottom-width: 2px; box-shadow: 0 5px 10px rgba(0,0,0,0.1); }
+.how-box i { font-size: 36px; color: var(--brand-primary); margin-bottom: 15px; transition: transform 0.3s ease; }
+.how-box:hover i { transform: scale(1.1) rotate(5deg); }
+.how-box h3 { font-size: 20px; color: var(--brand-primary); margin-bottom: 10px; }
+.how-box p { font-size: 15px; color: var(--text-secondary); }
+
+/* ....................... Reel & Testimonial Card ...................... */
+.reel-card {
+    flex: 0 0 220px;
+    aspect-ratio: 9 / 16;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 5px 15px var(--shadow-color);
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+    position: relative;
+}
+.reel-card:hover { transform: scale(1.03) translateY(-5px); box-shadow: 0 15px 35px rgba(0,0,0,0.2); }
+.reel-card .main-image-container { width: 100%; height: 100%; }
+.reel-card .main-image-container img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s ease; }
+.reel-card:hover .main-image-container img { transform: scale(1.05); }
+.reel-card-overlay {
+    position: absolute; bottom: 0; left: 0; width: 100%;
+    padding: 20px 15px;
+    background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+    z-index: 3; pointer-events: none;
+}
+.reel-card-overlay > * { pointer-events: auto; }
+.reel-card-title { color: var(--text-inverted); font-size: 16px; font-weight: 600; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+
+.testimonial-card .reel-card-overlay { justify-content: flex-end; display: flex; flex-direction: column; }
+.testimonial-text { font-style: italic; font-size: 15px; color: rgba(255, 255, 255, 0.9); margin-bottom: 10px; line-height: 1.5; }
+.testimonial-author { font-size: 16px; font-weight: bold; color: #fff; text-align: right; }
+
+/* Video Player inside Reel Card */
+.video-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #000; border-radius: inherit; overflow: hidden; cursor: pointer; }
+.video-wrapper video, .video-wrapper .video-thumbnail { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; transition: transform 0.5s ease; }
+.reel-card:hover video { transform: scale(1.05); }
+.video-wrapper .video-thumbnail { z-index: 1; display: none; }
+.video-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; background-color: rgba(0, 0, 0, 0.3); z-index: 2; transition: opacity 0.3s ease; border-radius: inherit; }
+.play-button-center { background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(5px); color: white; border: 2px solid white; border-radius: 50%; width: 60px; height: 60px; font-size: 24px; cursor: pointer; display: flex; justify-content: center; align-items: center; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease; padding-left: 5px; }
+.play-button-center:hover { background: rgba(255, 255, 255, 0.4); transform: scale(1.15); }
+.video-controls { position: absolute; bottom: 0; left: 0; width: 100%; display: flex; gap: 15px; padding: 10px 15px; z-index: 2; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; background: linear-gradient(to top, rgba(0,0,0,0.6), transparent); }
+.play-pause-btn, .mute-unmute-btn { background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 5px; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.5); }
+.video-wrapper.is-playing .video-overlay { opacity: 0; pointer-events: none; }
+.video-wrapper.is-playing .video-thumbnail { display: none; }
+.video-wrapper.is-playing:hover .video-controls { opacity: 1; pointer-events: auto; }
+
+/* ....................... Modern Service Grid Card (Matches App Screenshot) ...................... */
+.service-grid-card {
+    background-color: var(--bg-secondary, #ffffff);
+    border-radius: 18px;
+    border: 1px solid var(--border-tertiary, #e2e8f0);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    box-sizing: border-box;
+    width: 100%;
+}
+.service-grid-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+    border-color: #cbd5e1;
+}
+
+/* Top Section: Left (Title + Checklist + More) & Right (Thumbnail) */
+.service-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 12px;
+}
+
+.service-card-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.service-card-title {
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--text-primary, #0f172a);
+    margin: 0 0 10px 0;
+    word-break: break-word;
+}
+.service-card-title a {
+    color: inherit;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+.service-card-title a:hover {
+    color: var(--brand-primary, #010350);
+}
+
+/* Features Checklist */
+.service-feature-checklist {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 10px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: 100%;
+}
+.service-feature-checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.35;
+    color: var(--text-secondary, #334155);
+    text-align: left;
+}
+.service-feature-checklist li .checkmark-icon {
+    color: #16a34a;
+    font-size: 13.5px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+/* Expansion Chip (+N more >) */
+.service-more-chip {
+    display: inline-flex;
+    align-items: center;
+    background-color: #eff6ff;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 6px;
+    text-decoration: none;
+    transition: background-color 0.2s ease, color 0.2s ease;
+    width: fit-content;
+    margin-top: 2px;
+}
+.service-more-chip:hover {
+    background-color: #dbeafe;
+    color: #1d4ed8;
+}
+
+/* Right Thumbnail Container */
+.service-card-thumb {
+    width: 105px;
+    height: 105px;
+    min-width: 105px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #f8fafc, #edf2f7);
+    border: 1px solid #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+.service-card-thumb .media-img,
+.service-card-thumb video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.4s ease;
+}
+.service-grid-card:hover .service-card-thumb .media-img,
+.service-grid-card:hover .service-card-thumb video {
+    transform: scale(1.05);
+}
+.service-card-thumb-empty {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: 32px;
+    background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+}
+
+/* Price Row */
+.service-card-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 4px 0 14px 0;
+    flex-wrap: wrap;
+}
+.service-card-price {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text-primary, #0f172a);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.3px;
+}
+.service-card-mrp {
+    font-size: 15px;
+    color: var(--text-muted, #94a3b8);
+    text-decoration: line-through;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+.service-card-discount-badge {
+    background-color: #16a34a;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    line-height: 1.1;
+    letter-spacing: 0.3px;
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Action Buttons */
+.service-card-actions {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    align-items: center;
+}
+.service-btn-details {
+    flex: 1 1 0;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bg-secondary, #ffffff);
+    border: 1.5px solid #0f172a;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 10px;
+    text-decoration: none;
+    box-sizing: border-box;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.service-btn-details:hover {
+    background-color: #f8fafc;
+    border-color: #000000;
+}
+.service-btn-book {
+    flex: 1 1 0;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #facc15;
+    border: none;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 10px;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: background-color 0.2s ease, filter 0.2s ease;
+    white-space: nowrap;
+}
+.service-btn-book:hover {
+    background-color: #eab308;
+    filter: brightness(1.02);
+}
+.service-btn-book:active,
+.service-btn-details:active {
+    transform: scale(0.98);
+}
+
+
+/* ....................... Tyre Card & Battery Card ...................... */
+/* Reusing basic card styles but with specific layout adjustments */
+.service-list-card, .battery-product-card, .tyre-card {
+    background-color: var(--bg-secondary);
+    border-radius: 16px;
+    box-shadow: 0 5px 15px var(--shadow-color);
+    border: 1px solid var(--border-tertiary);
+    overflow: hidden;
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), border-color 0.3s ease;
+    display: flex;
+    height: 100%;
+    flex-direction: column; /* Enforce vertical stacking */
+}
+
+.service-list-card:hover, .battery-product-card:hover, .tyre-card:hover {
+    transform: translateY(-8px) scale(1.01);
+    box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+    border-color: var(--brand-primary);
+}
+
+/* Specifics for Tyre Card Content */
+.tyre-card-gallery { flex-shrink: 0; padding: 20px 20px 0; }
+.tyre-card-gallery .main-image-container { position: relative; width: 100%; overflow: hidden; }
+.main-gallery-image { width: 100%; aspect-ratio: 1/1; object-fit: contain; border: 1px solid var(--border-tertiary); border-radius: 8px; padding: 8px; background: #fff; transition: transform 0.4s ease; }
+.tyre-card:hover .main-gallery-image { transform: scale(1.05); }
+.carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); background-color: rgba(0, 0, 0, 0.4); color: white; border: none; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; display: flex; justify-content: center; align-items: center; font-size: 18px; transition: background-color 0.2s, transform 0.2s ease; z-index: 10; }
+.carousel-btn:hover { background-color: rgba(0, 0, 0, 0.7); transform: translateY(-50%) scale(1.1); }
+.carousel-btn.prev { left: 10px; }
+.carousel-btn.next { right: 10px; }
+
+.tyre-card-details {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    padding: 24px;
+    min-width: 0;
+}
+.tyre-card-details .card-content { flex-grow: 1; } /* Push footer down */
+.tyre-card-details .card-footer { margin-top: auto; }
+
+.tyre-card-tabs { display: flex; border-bottom: 1px solid var(--border-primary); margin-bottom: 15px; }
+.tab-button { background: none; border: none; padding: 10px 20px; cursor: pointer; font-size: 16px; font-weight: 500; color: var(--text-secondary); border-bottom: 3px solid transparent; margin-bottom: -1px; transition: all 0.3s ease; }
+.tab-button:hover { color: var(--brand-primary); }
+.tab-button.active { color: var(--brand-primary); border-bottom-color: var(--brand-primary); font-weight: 600; }
+.tab-pane { animation: contentFadeIn 0.4s ease-out; }
+.tab-pane.hidden { display: none; }
+
+.tyre-specs-overview { display: flex; justify-content: space-around; background-color: var(--bg-tertiary); border-radius: 8px; padding: 12px; margin-top: 15px; margin-bottom: 20px; border: 1px solid var(--border-tertiary); }
+.spec-item { text-align: center; flex: 1; }
+.spec-item .spec-label { display: block; font-size: 12px; color: var(--text-secondary); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+.spec-item .spec-value { display: block; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+
+.tyre-service-benefits { margin: 0 0 20px; padding: 15px 20px; background: var(--bg-tertiary); border-radius: 12px; border-left: 5px solid var(--brand-accent); transition: transform 0.3s ease; }
+.tyre-card:hover .tyre-service-benefits { transform: translateX(5px); }
+.tyre-service-benefits .benefits-header { margin-bottom: 15px; text-align: center; }
+.tyre-service-benefits .benefits-title { font-size: 16px; font-weight: 600; color: var(--brand-primary); margin: 0 0 4px; }
+.tyre-service-benefits .benefits-subtitle { font-size: 13px; color: var(--text-secondary); margin: 0; }
+.tyre-service-benefits .benefits-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tyre-service-benefits .benefits-list li { font-size: 14px; color: var(--text-secondary); font-weight: 500; display: flex; align-items: center; gap: 10px; }
+.tyre-service-benefits .benefits-list li i { color: var(--brand-accent); font-size: 18px; width: 20px; text-align: center; }
+
+/* Battery Card Specifics */
+.battery-product-card { flex-wrap: wrap; gap: 30px; padding: 24px; max-width: 900px; margin: 0 auto 30px; flex-direction: row; }
+.battery-image-gallery { flex: 1 1 300px; display: flex; flex-direction: column; gap: 15px; }
+.main-image-wrapper { width: 100%; aspect-ratio: 1 / 1; border: 1px solid var(--border-tertiary); border-radius: 8px; padding: 15px; background-color: white; overflow: hidden; }
+.main-image-wrapper .main-image { width: 100%; height: 100%; object-fit: contain; transition: transform 0.4s ease; }
+.battery-product-card:hover .main-image { transform: scale(1.05); }
+.thumbnail-list { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.thumbnail-list .thumbnail { width: 60px; height: 60px; border: 2px solid var(--border-tertiary); border-radius: 6px; padding: 5px; cursor: pointer; object-fit: contain; background-color: white; transition: border-color 0.2s ease, transform 0.2s ease; }
+.thumbnail-list .thumbnail:hover { transform: scale(1.1); }
+.thumbnail-list .thumbnail.active { border-color: var(--brand-accent); }
+.battery-details { flex: 2 1 400px; display: flex; flex-direction: column; }
+.battery-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; margin-bottom: 15px; }
+.battery-header .actions { display: flex; gap: 15px; color: var(--text-secondary); }
+.action-btn-icon { background: none; border: none; font-size: 20px; cursor: pointer; color: inherit; transition: color 0.2s ease, transform 0.2s ease; }
+.action-btn-icon:hover { color: var(--brand-primary); transform: scale(1.2); }
+.reviews-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 15px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--border-tertiary); }
+.assured-badge { background-color: #e6e6f2; color: var(--brand-primary); padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; border: 1px solid #b3b3d1; }
+.product-info-table { margin-bottom: 25px; }
+.info-row { display: flex; gap: 10px; padding: 8px 0; font-size: 15px; }
+.info-row .label { flex-basis: 150px; flex-shrink: 0; color: var(--text-muted); }
+.info-row .value { color: var(--text-primary); font-weight: 500; }
+
+/* Service List Card (Horizontal) */
+.service-list-card { gap: 24px; padding: 24px; display: flex; }
+.service-list-card .media { flex-basis: 220px; flex-shrink: 0; align-self: center; aspect-ratio: 4 / 3; height: auto; border-radius: 8px; overflow: hidden; position: relative; }
+.service-list-card .info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+/* Shared Card Utilities */
+.star-rating { display: flex; align-items: center; gap: 5px; font-size: 14px; margin-bottom: 15px; color: var(--text-secondary); }
+.star-rating .fa-star, .star-rating .fa-star-half-alt { color: var(--star-color); }
+.star-rating .rating-value { background-color: var(--success-color); color: var(--text-inverted); font-weight: bold; padding: 2px 6px; border-radius: 4px; font-size: 13px; display: flex; align-items: center; gap: 3px; }
+.star-rating .rating-value .fa-star { color: var(--text-inverted); font-size: 10px; }
+.details-link { background: none; border: none; color: var(--brand-primary); font-weight: bold; cursor: pointer; text-align: left; padding: 5px 0; margin-top: 10px; transition: color 0.2s ease, padding-left 0.2s ease; }
+.details-link:hover { color: var(--brand-accent); padding-left: 5px; }
+.service-meta-info { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-secondary); margin-bottom: 10px; }
+.service-meta-info i { color: var(--brand-primary); }
+
+.price-container, .price-section { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.offer-price, .current-price { font-size: 26px; font-weight: 700; color: var(--brand-primary); }
+.mrp-price, .original-price { font-size: 16px; color: var(--text-muted); text-decoration: line-through; }
+.discount, .discount-badge { background-color: var(--success-color); color: white; padding: 4px 8px; border-radius: 4px; font-size: 14px; font-weight: bold; }
+.car-price-info { font-size: 13px; color: var(--text-muted); font-style: italic; margin-top: 5px; }
+.promo-text { font-size: 14px; color: var(--brand-primary); font-weight: bold; }
+
+.product-actions { display: flex; gap: 15px; }
+.product-actions .add-to-cart-btn, .product-actions .buy-now-btn { flex: 1; padding: 12px; font-size: 16px; font-weight: 600; border-radius: 8px; cursor: pointer; transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); text-align: center; text-transform: uppercase; letter-spacing: 0.5px; }
+.product-actions .add-to-cart-btn { background-color: var(--bg-secondary); color: var(--brand-primary); border: 2px solid var(--brand-primary); }
+.product-actions .add-to-cart-btn:hover { background-color: var(--brand-primary); color: var(--text-inverted); transform: translateY(-3px); box-shadow: 0 5px 15px rgba(var(--brand-primary-rgb), 0.2); }
+.product-actions .add-to-cart-btn:active { transform: scale(0.98); }
+.product-actions .buy-now-btn { background-color: var(--brand-accent); color: var(--brand-accent-text); border: 2px solid var(--brand-accent); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.product-actions .buy-now-btn:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0,0,0,0.15); filter: brightness(1.05); }
+.product-actions .buy-now-btn:active { transform: scale(0.98); }
+
+/* Carousel Inside Cards */
+.card-gallery-container { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
+.card-gallery-wrapper { display: flex; height: 100%; transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1); }
+.card-gallery-item { flex: 0 0 100%; width: 100%; height: 100%; }
+.card-carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); background-color: rgba(0, 0, 0, 0.4); backdrop-filter: blur(2px); color: white; border: none; border-radius: 50%; width: 28px; height: 28px; cursor: pointer; display: flex; justify-content: center; align-items: center; font-size: 14px; transition: background-color 0.2s, transform 0.2s ease; z-index: 10; opacity: 0; }
+.card-gallery-container:hover .card-carousel-btn { opacity: 1; }
+.card-carousel-btn:hover { background-color: rgba(0, 0, 0, 0.7); transform: translateY(-50%) scale(1.1); }
+.card-carousel-btn.prev { left: 5px; }
+.card-carousel-btn.next { right: 5px; }
+.card-carousel-dots { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 10; }
+.card-carousel-dots .dot { width: 8px; height: 8px; border-radius: 50%; background-color: rgba(255, 255, 255, 0.5); border: none; padding: 0; cursor: pointer; transition: background-color 0.3s, transform 0.3s; }
+.card-carousel-dots .dot:hover { transform: scale(1.2); }
+.card-carousel-dots .dot.active { background-color: white; }
+
+/* Skeleton */
+.service-card-skeleton { pointer-events: none; border-color: var(--border-tertiary) !important; }
+.service-card-skeleton:hover { transform: none; box-shadow: 0 4px 15px var(--shadow-color); }
+.service-card-skeleton .skeleton-media, .service-card-skeleton .skeleton-line { background-color: var(--bg-tertiary); animation: skeleton-pulse 1.5s infinite ease-in-out; }
+.service-card-skeleton .skeleton-media { aspect-ratio: 1 / 1; /* Changed to square 1:1 */ }
+.service-card-skeleton .skeleton-line { border-radius: 4px; height: 1em; margin-bottom: 10px; }
+.service-card-skeleton .skeleton-line:last-child { margin-bottom: 0; }
+.service-card-skeleton .product-actions .skeleton-line { flex: 1; }
+@keyframes skeleton-pulse { 0% { background-color: var(--bg-tertiary); } 50% { background-color: var(--border-tertiary); } 100% { background-color: var(--bg-tertiary); } }
+
+@media (max-width: 700px) {
+    .battery-product-card { flex-direction: column; }
+}
+@media (max-width: 576px) {
+    .service-list-card { flex-direction: column; align-items: center; text-align: center; }
+    .service-list-card .details-link { text-align: center; }
+    .service-list-card .info { width: 100%; }
+    .service-list-card .media { width: 100%; max-width: 200px; height: auto; aspect-ratio: 1/1; }
+    .service-list-card .product-actions { display: flex; gap: 10px; width: 100%; max-width: 350px; margin: 15px auto 0; }
+    .service-list-card .product-actions .add-to-cart-btn, .service-list-card .product-actions .buy-now-btn { flex: 1; padding: 12px 5px; font-size: 14px; }
+    .tyre-card, .battery-product-card { padding: 15px; gap: 20px; }
+    .tyre-card-details, .battery-details { flex-basis: auto; }
+    .tyre-card-details h3, .battery-header h3 { font-size: 18px; line-height: 1.4; }
+    .tyre-card-details .tab-button { padding: 10px 12px; font-size: 14px; flex-grow: 1; text-align: center; }
+    .tyre-card-tabs { justify-content: space-around; }
+    .tyre-card .product-actions, .battery-product-card .product-actions { flex-direction: column; gap: 10px; margin-top: 15px; }
+}
+
+@media (max-width: 400px) {
+    .service-card-actions {
+        display: flex;
+        flex-direction: row;
+        gap: 8px;
+    }
+    .service-card-price {
+        font-size: 20px;
+    }
+}

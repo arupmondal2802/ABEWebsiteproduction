@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Trusted Types Policy: Enables use of innerHTML by defining a default policy -->
+    <script>
+        if (window.trustedTypes && window.trustedTypes.createPolicy) {
+            window.trustedTypes.createPolicy('default', {
+                createHTML: (string, sink) => string
+            });
+        }
+    </script>
+    
+    <!-- Meta Pixel loads via lib/thirdPartyScripts.js (delayed until interaction/idle)
+         so its 105KB download doesn't compete with the hero image on slow connections. -->
+
+    <!-- Performance Optimizations -->
+    <link rel="preconnect" href="https://script.google.com">
+    <link rel="preconnect" href="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev">
+    <link rel="dns-prefetch" href="https://script.google.com">
+    <link rel="dns-prefetch" href="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev">
+    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com">
+
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#010350">
+    
+    <title>A Big Engine | Doorstep Car Service in Krishnanagar</title>
+    <meta name="description" content="Get premium doorstep car service in Krishnanagar with A Big Engine. We offer expert car washing, detailing, tyre replacement, battery installation, and wheel alignment at your home.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="https://abigengine.com/">
+    
+    <meta property="og:title" content="A Big Engine | Doorstep Car Service in Krishnanagar">
+    <meta property="og:description" content="Get premium doorstep car service in Krishnanagar with A Big Engine. Expert car washing, detailing, tyre replacement, and battery installation at your home.">
+    <meta property="og:image" content="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png">
+    <meta property="og:url" content="https://abigengine.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="A Big Engine">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="A Big Engine | Doorstep Car Service in Krishnanagar">
+    <meta name="twitter:description" content="Get premium doorstep car service in Krishnanagar. Expert car washing, detailing, tyre replacement, and battery installation at your home.">
+    <meta name="twitter:image" content="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png">
+
+    <link rel="icon" type="image/jpeg" href="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.jpg">
+
+    <link rel="preload" as="image" href="/images/hero-800.webp" media="(max-width: 600px)" fetchpriority="high">
+    <link rel="preload" as="image" href="/images/hero-1280.webp" media="(min-width: 601px)" fetchpriority="high">
+    <link rel="preload" href="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png" as="image">
+    
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer"></noscript>
+    
+    <style>
+      :root,body[data-theme=default]{--brand-primary:#010350;--brand-accent:#f8bf2a;--brand-accent-text:#212121;--text-primary:#212121;--text-secondary:#737373;--text-muted:#9e9e9e;--text-inverted:#fff;--text-link:#010350;--bg-primary:#f7f9fc;--bg-secondary:#fff;--bg-tertiary:#f0f2f5;--border-primary:#dee2e6;--shadow-color:rgba(0,0,0,.08);}
+      *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins','Trebuchet MS',Arial,sans-serif}
+      body{background-color:var(--bg-primary);color:var(--text-primary)}
+      #initial-loading-screen{position:fixed;top:0;left:0;width:100vw;height:100vh;background-color:var(--bg-primary);z-index:10000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;transition:opacity .5s ease,visibility .5s;visibility:visible;opacity:1}
+      #initial-loading-screen.hidden{opacity:0;visibility:hidden;pointer-events:none}
+      .loader-logo{width:150px;height:auto;opacity:.8}
+      #initial-loading-screen .loading-spinner{width:40px;height:40px;border:4px solid var(--border-primary);border-top-color:var(--brand-primary);border-radius:50%;animation:spin 1s linear infinite}
+      .btn{display:inline-block;padding:14px 32px;background:var(--brand-primary);border:2px solid var(--brand-primary);border-radius:6px;color:var(--text-inverted);font-weight:600;text-transform:uppercase}
+      .container{max-width:1620px;width:90%;margin:0 auto}
+      nav{background:rgba(255,255,255,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:15px 5%;box-shadow:0 4px 20px rgba(0,0,0,.05);width:100%;position:fixed;left:0;top:0;z-index:100;display:flex;justify-content:center;align-items:center;border-bottom:1px solid rgba(0,0,0,.05)}
+      .nav-container{display:flex;justify-content:space-between;align-items:center;width:100%;gap:20px}
+      .nav-left{display:flex;align-items:center;gap:10px}
+      .nav-back-btn{background:0 0;border:none;color:var(--text-primary);font-size:22px;cursor:pointer;padding:8px}
+      .logo{cursor:pointer}.logo img{height:48px;object-fit:contain}
+      .nav-menu{display:flex;align-items:center;gap:40px}
+      .nav-actions{display:flex;align-items:center;gap:20px}
+      .nav-link,.social-link{display:flex;align-items:center;list-style:none;gap:20px}
+      .nav-link a,.social-link a{text-decoration:none;color:var(--text-link);font-weight:600}
+      .nav-link a.active{color:var(--brand-accent);font-weight:700}
+      .extras{display:flex;align-items:center;gap:20px}
+      .car-selector-trigger{border:1px solid var(--border-primary);padding:8px 12px;border-radius:5px;display:flex;align-items:center;gap:15px;cursor:pointer;background-color:var(--bg-tertiary);color:var(--text-primary);min-width:180px}
+      .profile-section{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--text-link);cursor:pointer}
+      .profile-button{background:0 0;border:none;padding:0;margin:0;font:inherit}
+      .cart-icon-container{position:relative;cursor:pointer;color:var(--text-link);font-size:22px}
+      header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;text-align:center}
+      header::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6));z-index:1}
+      .hero-image-picture{position:absolute;top:0;left:0;width:100%;height:100%;z-index:0}
+      .hero-image{width:100%;height:100%;object-fit:cover;display:block}
+      .header-container{display:flex;justify-content:center;align-items:center;height:100%;position:relative;z-index:2}
+      .header-left{max-width:750px;position:relative}
+      .header-left h1{font-size:clamp(2.5rem,5vw,4rem);line-height:1.2;color:var(--text-inverted);font-weight:700;text-shadow:2px 2px 8px rgba(0,0,0,.5)}
+      .header-left h3{font-size:clamp(1.5rem,4vw,2.25rem);font-weight:500;color:var(--text-inverted);opacity:.95;text-shadow:1px 1px 6px rgba(0,0,0,.4);margin-top:1rem}
+      .header-left p{margin:25px auto 40px;line-height:1.7;font-size:clamp(1rem,2.5vw,1.125rem);max-width:600px;color:var(--text-inverted);opacity:.9}
+      .header-left .btn{margin:0 auto;background-color:var(--brand-accent);border-color:var(--brand-accent);color:var(--brand-accent-text)}
+      .hidden{display:none!important}
+      @keyframes spin{to{transform:rotate(360deg)}}
+      @media (max-width:992px){.nav-menu{display:none}.extras .profile-section{display:none}}
+    </style>
+    
+    <base href="/">
+    
+    <script type="importmap">
+    {
+      "imports": {
+        "express": "https://aistudiocdn.com/express@^5.1.0",
+        "url": "https://aistudiocdn.com/url@^0.11.4",
+        "path": "https://aistudiocdn.com/path@^0.12.7",
+        "node-fetch": "https://aistudiocdn.com/node-fetch@^3.3.2",
+        "vite": "https://aistudiocdn.com/vite@^7.2.2"
+      }
+    }
+    </script>
+    <script type="application/ld+json" id="ld-json-script"></script>
+    <script type="module" src="/index.js" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="/index.css">
+</head>
+
+<body>
+    <noscript><img height="1" width="1" style="display:none"
+    src="https://www.facebook.com/tr?id=1530660441232872&ev=PageView&noscript=1"
+    /></noscript>
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PRKCQJCS"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+
+    <div id="initial-loading-screen">
+        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%201.png" alt="A Big Engine Logo" class="loader-logo">
+        <div class="loading-spinner"></div>
+    </div>
+
+    <nav>
+        <div class="nav-container">
+            <div class="nav-left">
+                <button id="nav-back-btn" class="nav-back-btn hidden" aria-label="Go back">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <div class="logo" id="nav-logo" role="button" tabindex="0" aria-label="Go to Homepage">
+                    <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png" alt="A Big Engine Logo">
+                </div>
+                <div class="location-pill" id="location-pill-trigger" role="button" tabindex="0" aria-label="Set your delivery location">
+                    <i class="fas fa-map-marker-alt location-pill-icon"></i>
+                    <div class="location-pill-text">
+                        <span class="location-pill-label">Delivering to</span>
+                        <span class="location-pill-value" id="location-pill-value">Set Location</span>
+                    </div>
+                    <i class="fas fa-chevron-down location-pill-chevron"></i>
+                </div>
+            </div>
+
+            <div class="nav-menu" id="nav-menu">
+                <ul class="nav-link">
+                    <li style="--i:1;"><a href="/home" class="active" id="nav-home" data-nav-link>Home</a></li>
+                    <li style="--i:2;"><a href="/services" id="nav-services" data-nav-link>Services</a></li>
+                    <li style="--i:3;"><a href="/services/our-products" id="nav-products" data-nav-link>Products</a></li>
+                    <li style="--i:4;"><a href="/about-us" id="nav-about" data-nav-link>About Us</a></li>
+                </ul>
+                <ul class="social-link">
+                    <li style="--i:1;"><a href="https://www.facebook.com/abigengine" target="_blank" rel="noopener noreferrer" aria-label="Visit our Facebook page"><i class="fab fa-facebook"></i></a></li>
+                    <li style="--i:2;"><a href="https://www.instagram.com/abig.engine/" target="_blank" rel="noopener noreferrer" aria-label="Visit our Instagram page"><i class="fab fa-instagram"></i></a></li>
+                </ul>
+            </div>
+
+            <div class="nav-actions">
+                <div class="search-container" id="search-container">
+                    <button id="search-icon-btn" class="search-icon-btn" aria-label="Open Search">
+                        <i class="fas fa-search"></i>
+                    </button>
+                    <div id="search-bar" class="search-bar hidden">
+                        <input type="text" id="search-input" placeholder="Search for services...">
+                        <button id="search-close-btn" class="search-close-btn" aria-label="Close Search">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div id="search-results" class="search-results-container hidden"></div>
+                </div>
+                <div class="extras">
+                    <div class="car-selector-trigger" id="car-selector-trigger" role="button" tabindex="0" aria-label="Open car selection modal">
+                        <div class="car-info">
+                            <i class="fas fa-car-alt"></i>
+                            <span>Select Your Car</span>
+                        </div>
+                        <i class="fas fa-chevron-right"></i>
+                    </div>
+
+                    <div class="cart-icon-container" id="cart-icon-container" aria-label="View Cart" role="button"
+                        tabindex="0">
+                        <i class="fas fa-shopping-cart"></i>
+                        <span id="cart-item-count" class="cart-item-count hidden">0</span>
+                    </div>
+
+                    <button id="profile-action-btn" class="profile-section profile-button">
+                        <div id="logged-out-view" class="profile-state-view">
+                            <i class="fas fa-user-circle"></i>
+                            <span>My Profile</span>
+                        </div>
+                        <div id="logged-in-view" class="profile-state-view hidden">
+                            <i class="fas fa-user-circle"></i>
+                            <span id="user-display">My Profile</span>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main id="page-content">
+        <div id="home-content">
+            <header>
+                <picture class="hero-image-picture">
+                    <!-- Same-origin variants (public/images/) served over HTTP/3 by the Worker;
+                         the R2 -s/-m variants never existed (404) which broke the hero on mobile.
+                         The hero sits under a dark gradient overlay, so 800w is visually fine on phones. -->
+                    <source media="(max-width: 600px)" srcset="/images/hero-800.webp" type="image/webp">
+                    <source srcset="/images/hero-1280.webp" type="image/webp">
+                    <img
+                        src="data:image/webp;base64,UklGRloCAABXRUJQVlA4IE4CAAAwDQCdASoQAAkAAQBUJaQAA3AA/u1//m73//91H/8A" 
+                        class="hero-image"
+                        alt="Car being serviced at doorstep"
+                        fetchpriority="high"
+                        loading="eager"
+                        onload="this.parentElement.classList.add('loaded')"
+                    >
+                </picture>
+                <div class="container header-container">
+                    <div class="header-left">
+                        <h1>Next-Gen Car Care</h1>
+                        <h3>With quality, convenience, and trust!</h3>
+                        <p>Your vehicle deserves the best, and we deliver it right to your doorstep.</p>
+                        <a href="/services" class="btn" id="explore-btn" data-nav-link>Explore Services</a>
+                    </div>
+                </div>
+            </header>
+            <section class="services-section" id="services-section">
+                <div class="services-header-row">
+                    <div class="services-header-text">
+                        <h2>Select a Service</h2>
+                        <p class="services-subtitle">mobile workshop at your doorstep</p>
+                    </div>
+                    <a href="/services" data-nav-link class="services-view-all">View All</a>
+                </div>
+                <div class="services-grid">
+                    <a href="/services/car-wash" class="service-box" data-service="Car Wash" data-nav-link>
+                        <div class="service-box-title">Washing & Detailing</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarWashing.webp" alt="Washing & Detailing" loading="lazy">
+                    </a>
+                    <a href="/services/servicing" class="service-box" data-service="Servicing" data-nav-link>
+                        <div class="service-box-title">Car Servicing & Repair</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Servicing.webp" alt="Car Servicing & Repair" loading="lazy">
+                    </a>
+                    <a href="/services/our-products" class="service-box" data-service="Our Products" data-nav-link>
+                        <div class="service-box-title">Product & Services</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Accessories.webp" alt="Product & Services" loading="lazy">
+                    </a>
+                    <a href="/services/tyre-replacement" class="service-box" data-service="Tyre Replacement" data-nav-link>
+                        <div class="service-box-title">Tyre & Wheel Care</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Tyrereplacement.webp" alt="Tyre & Wheel Care" loading="lazy">
+                    </a>
+                    <a href="/services/battery-replacement" class="service-box" data-service="Battery Replacement" data-nav-link>
+                        <div class="service-box-title">Battery & Jumpstart</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_battery%20replacement.webp" alt="Battery & Jumpstart" loading="lazy">
+                    </a>
+                    <a href="/services/car-care" class="service-box" data-service="Car Care" data-nav-link>
+                        <div class="service-box-title">Ceramic & Polishing</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarCare.webp" alt="Ceramic & Polishing" loading="lazy">
+                    </a>
+                    <div class="service-box service-box--coming-soon">
+                        <span class="coming-soon-badge">Coming Soon</span>
+                        <div class="service-box-title">Spare Parts & OEM</div>
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Spareparts.webp" alt="Spare Parts & OEM" loading="lazy">
+                    </div>
+                    <a href="/services" class="service-box" data-service="All Services" data-nav-link>
+                        <div class="service-box-title">All Doorstep Services</div>
+                        <div class="service-box-icon-wrap">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
+                                <rect x="14" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
+                                <rect x="3" y="14" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
+                                <rect x="14" y="14" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
+                            </svg>
+                        </div>
+                    </a>
+                </div>
+            </section>
+            <section class="reels-section" id="banner-section">
+                <div class="container">
+                    <div class="banner-container" id="banner-container">
+                        <div class="content-loader"><div class="loading-spinner"></div></div>
+                    </div>
+                </div>
+            </section>
+            <section class="reels-section" id="reels-section">
+                <div class="container">
+                    <h2 class="reels-title">Showcasing Our Services</h2>
+                    <p class="reels-subtitle">Watch our experts in action.</p>
+                    <div class="reels-container" id="reels-container">
+                        <div class="content-loader"><div class="loading-spinner"></div></div>
+                    </div>
+                </div>
+            </section>
+            <section class="reels-section" id="testimonials-section">
+                <div class="container">
+                    <h2 class="reels-title">What Our Customers Say</h2>
+                    <p class="reels-subtitle">Real feedback from our happy clients.</p>
+                    <div class="reels-container" id="testimonials-container">
+                        <div class="content-loader"><div class="loading-spinner"></div></div>
+                    </div>
+                </div>
+            </section>
+            <section class="how-it-works" id="how-it-works">
+                <h2>How It Works</h2>
+                <div class="how-grid">
+                    <div class="how-box"><i class="fas fa-cogs"></i><h3>Select a Service</h3><p>Choose your preferred car service with ease.</p></div>
+                    <div class="how-box"><i class="fas fa-calendar-check"></i><h3>Book a Slot</h3><p>Pick a convenient time to get your service.</p></div>
+                    <div class="how-box"><i class="fas fa-truck"></i><h3>Door-step Care</h3><p>We reach your location for pickup and delivery.</p></div>
+                </div>
+            </section>
+        </div>
+        <div id="about-us-content" class="hidden"></div>
+        <div id="car-wash-content" class="hidden service-page-container"><h1>Car Wash</h1><div class="service-packages-grid"></div></div>
+        <div id="battery-replacement-content" class="hidden service-page-container"><h1>Battery Replacement</h1><div class="service-packages-grid"></div></div>
+        <div id="tyre-replacement-content" class="hidden service-page-container"><h1>Tyre Replacement</h1><div id="tyre-filter-bar" class="tyre-filter-bar hidden"></div><div class="service-packages-grid" id="tyre-services-grid"></div></div>
+        <div id="car-care-content" class="hidden service-page-container"><h1>Car Care</h1><div class="service-packages-grid"></div></div>
+        <div id="servicing-content" class="hidden service-page-container"><h1>Servicing</h1><div class="service-packages-grid"></div></div>
+        <div id="my-cars-content" class="hidden"></div>
+        <div id="car-detail-content" class="hidden"></div>
+        <div id="admin-content" class="hidden"></div>
+        <div id="our-products-content" class="hidden service-page-container"></div>
+        <div id="spare-parts-content" class="hidden service-page-container"></div>
+        <div id="service-detail-page-content" class="hidden"></div>
+        <div id="my-order-content" class="hidden service-page-container"><h1>My Cart</h1><div id="order-view-container"></div></div>
+        <div id="my-orders-list-content" class="hidden service-page-container"><h1>My Orders</h1><div id="orders-list-view-container"></div></div>
+        <div id="order-details-content" class="hidden service-page-container checkout-container"><div id="checkout-progress-bar-container"></div><h1>Review Order Details</h1><div id="order-details-view-container"></div></div>
+        <div id="payment-method-content" class="hidden service-page-container checkout-container"><div id="checkout-progress-bar-container-payment"></div><h1>Select Payment Method</h1><div id="payment-method-view-container"></div></div>
+        <div id="order-confirmation-content" class="hidden service-page-container checkout-container"><div id="checkout-progress-bar-container-confirmation"></div><div id="order-confirmation-view-container"></div></div>
+        <div id="legal-policies-content" class="hidden"></div>
+    </main>
+
+    <!-- Floating Action Buttons -->
+    <div class="fab-container">
+        <a href="#" id="enquiry-fab" aria-label="Make an Enquiry" role="button">
+            <i class="fas fa-comment-dots"></i>
+        </a>
+        <a href="https://wa.me/919403893552" id="whatsapp-fab" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp Support">
+            <i class="fab fa-whatsapp"></i>
+        </a>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <div id="mobile-bottom-nav">
+        <a href="/home" class="nav-item active" id="mobile-nav-home" data-nav-link><i class="fas fa-home"></i><span>Home</span></a>
+        <a href="/services" class="nav-item" id="mobile-nav-services" data-nav-link><i class="fas fa-cogs"></i><span>Services</span></a>
+        <a href="/services/our-products" class="nav-item" id="mobile-nav-products" data-nav-link><i class="fas fa-bag-shopping"></i><span>Products</span></a>
+        <a href="/my-orders-list" class="nav-item" id="mobile-nav-orders" data-nav-link><i class="fas fa-box-open"></i><span id="mobile-order-count" class="cart-item-count hidden">0</span><span>Orders</span></a>
+        <button class="nav-item" id="mobile-profile-btn"><i class="fas fa-user-circle"></i><span>Profile</span></button>
+    </div>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <div class="footer-col">
+                <div class="logo" id="footer-logo" role="button" tabindex="0" aria-label="Go to Homepage">
+                     <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png" alt="A Big Engine Logo" loading="lazy">
+                </div>
+                <p>Redefining car care with quality, convenience, and trust. Your vehicle deserves the best, and we deliver it right to your doorstep.</p>
+                <div class="footer-socials">
+                    <a href="https://www.facebook.com/abigengine" target="_blank" rel="noopener noreferrer" aria-label="Visit our Facebook page"><i class="fab fa-facebook"></i></a>
+                    <a href="https://www.instagram.com/abig.engine/" target="_blank" rel="noopener noreferrer" aria-label="Visit our Instagram page"><i class="fab fa-instagram"></i></a>
+                    <a href="https://wa.me/919403893552" target="_blank" rel="noopener noreferrer" aria-label="Chat with us on WhatsApp"><i class="fab fa-whatsapp"></i></a>
+                    <a href="https://www.linkedin.com/company/a-big-engine/" target="_blank" rel="noopener noreferrer"><i class="fab fa-linkedin"></i></a>
+                    <a href="https://twitter.com" target="_blank" rel="noopener noreferrer"><i class="fab fa-twitter"></i></a>
+                </div>
+            </div>
+            <div class="footer-col">
+                <h4>Quick Links</h4>
+                <ul>
+                    <li><a href="/home" id="footer-nav-home" data-nav-link>Home</a></li>
+                    <li><a href="/services" id="footer-nav-services" data-nav-link>Services</a></li>
+                    <li><a href="/about-us" id="footer-nav-about" data-nav-link>About Us</a></li>
+                    <li><a href="/about-us" data-nav-link>Contact Us</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Our Services</h4>
+                <ul>
+                    <li><a href="/services/car-wash" data-nav-link>Car Wash</a></li>
+                    <li><a href="/services/our-products" data-nav-link>Our Products</a></li>
+                    <li><a href="/services/car-care" data-nav-link>Car Care</a></li>
+                    <li><a href="/services/servicing" data-nav-link>Servicing</a></li>
+                    <li><a href="/services/spare-parts" data-nav-link>Spare Parts</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Contact Us</h4>
+                <p><i class="fas fa-map-marker-alt"></i> Krishnanagar,Nadia,741101</p>
+                <p><i class="fas fa-phone"></i> +91 9403893552</p>
+                <p><i class="fas fa-envelope"></i> support@abigengine.com</p>
+            </div>
+            <div class="footer-col">
+                <h4>Theme</h4>
+                <ul class="theme-switcher">
+                    <li><a href="#" data-theme="default" aria-label="Switch to Default Theme">Default</a></li>
+                    <li><a href="#" data-theme="dark" aria-label="Switch to Dark Mode">Dark Mode</a></li>
+                    <li><a href="#" data-theme="corporate" aria-label="Switch to Corporate Theme">Corporate</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom"><p>&copy; 2024 A Big Engine. All Rights Reserved.</p></div>
+    </footer>
+
+    <!-- Car Selection Modal -->
+    <div id="car-selection-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button id="modal-back-btn" class="modal-nav-btn hidden" aria-label="Go back"><i class="fas fa-chevron-left"></i></button>
+                <h3 id="modal-title">SELECT BRAND</h3>
+                <button id="modal-close-btn" class="modal-nav-btn" aria-label="Close modal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="progress-container">
+                    <div class="progress-step active" data-step="brand">Brand</div>
+                    <div class="progress-step" data-step="model">Model</div>
+                    <div class="progress-step" data-step="variant">Variant</div>
+                </div>
+                <div id="modal-search-container" class="modal-search-container">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="modal-search-input" placeholder="Search...">
+                </div>
+                <div id="modal-step-content"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Auth Modal -->
+    <div id="auth-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-content auth-modal-content">
+            <div id="auth-step-mobile">
+                <button id="auth-modal-close-btn" class="auth-close-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <div class="auth-header-image">
+                    <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/OTP%20Truck/deliverytruck.webp" alt="Delivery Truck" onerror="this.parentElement.style.display='none'">
+                </div>
+                <div class="auth-form-container">
+                    <h2>Welcome Back</h2>
+                    <p class="auth-prompt">Enter your mobile number to sign in or create an account.</p>
+                    <div class="form-group">
+                        <label for="auth-mobile-input">Mobile Number</label>
+                        <div class="phone-input-container">
+                            <span>+91</span>
+                            <input type="tel" id="auth-mobile-input" placeholder="00000 00000" maxlength="10">
+                        </div>
+                        <p id="auth-mobile-error" class="error-message hidden"></p>
+                    </div>
+                    <button id="auth-continue-btn" class="auth-btn">Continue</button>
+                    <p class="auth-legal-notice">By continuing, you agree to our <a href="/legal-policies#terms-and-conditions">Terms</a> & <a href="/legal-policies#privacy-policy">Privacy Policy</a>.</p>
+                </div>
+            </div>
+            <div id="auth-step-otp" class="hidden">
+                <div class="auth-otp-header">
+                    <button id="auth-edit-number-btn" class="link-btn"><i class="fas fa-arrow-left"></i> Edit Number</button>
+                </div>
+                <div class="auth-form-container">
+                    <h2>Verify OTP</h2>
+                    <p class="auth-prompt">Sent to <strong id="auth-otp-prompt-number"></strong></p>
+                    <div class="otp-input-container">
+                        <input type="text" class="otp-input" maxlength="1" inputmode="numeric">
+                        <input type="text" class="otp-input" maxlength="1" inputmode="numeric">
+                        <input type="text" class="otp-input" maxlength="1" inputmode="numeric">
+                        <input type="text" class="otp-input" maxlength="1" inputmode="numeric">
+                        <input type="text" class="otp-input" maxlength="1" inputmode="numeric">
+                        <input type="text" class="otp-input" maxlength="1" inputmode="numeric">
+                    </div>
+                    <p id="auth-otp-error" class="error-message hidden"></p>
+                    <div class="otp-actions">
+                        <button id="auth-resend-otp-btn" class="link-btn">Resend OTP</button>
+                    </div>
+                    <button id="auth-verify-btn" class="auth-btn">Verify & Proceed</button>
+                </div>
+            </div>
+            <div id="auth-step-success" class="hidden">
+                <div class="success-container text-center">
+                    <div class="success-icon-wrapper"><i class="fas fa-check"></i></div>
+                    <h2>Login Successful!</h2>
+                    <p class="auth-prompt">You are now logged in. We're redirecting you back.</p>
+                    <button id="auth-success-continue-btn" class="auth-btn">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div id="profile-page-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+        <div class="modal-content profile-modal-content">
+            <div class="modal-header">
+                <button id="profile-modal-back-btn" class="modal-nav-btn hidden" aria-label="Go back"><i class="fas fa-arrow-left"></i></button>
+                <h3 id="profile-modal-title">My Profile</h3>
+                <button id="profile-modal-close-btn" class="modal-nav-btn" aria-label="Close profile"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body profile-modal-body">
+                <div id="profile-dashboard-view"></div>
+                <div id="profile-edit-view" class="hidden"></div>
+                <div id="profile-addresses-view" class="hidden"></div>
+                <div id="profile-address-edit-view" class="hidden">
+                    <form id="address-details-form">
+                        <input type="hidden" name="id">
+                        <input type="hidden" name="lat" id="address-lat">
+                        <input type="hidden" name="lon" id="address-lon">
+                        <div class="form-group">
+                            <label>Location Label</label>
+                            <input type="text" name="name" class="form-group-input" placeholder="e.g. Home, Office" required>
+                        </div>
+                        <div class="form-group">
+                            <div class="form-label-with-action">
+                                <label>Address Details</label>
+                                <button id="get-location-btn" class="text-btn"><i class="fas fa-crosshairs"></i> Use Current</button>
+                            </div>
+                            <div id="address-map" style="height: 200px; border-radius: 8px; margin-bottom: 15px; border: 1px solid var(--border-primary);"></div>
+                            <input type="text" id="address-form-street" name="street" class="form-group-input" placeholder="House/Flat No, Street Name" required style="margin-bottom:10px;">
+                            <div class="form-group-row">
+                                <input type="text" id="address-form-city" name="city" class="form-group-input" placeholder="City" required>
+                                <input type="tel" id="address-form-pincode" name="pincode" class="form-group-input" placeholder="Pincode" maxlength="6" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="auth-btn">Save Address</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Location Picker Modal -->
+    <div id="location-picker-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="location-picker-title">
+        <div class="modal-content location-picker-content">
+            <div class="modal-header">
+                <button id="location-picker-close-btn" class="modal-nav-btn" aria-label="Close location picker"><i class="fas fa-arrow-left"></i></button>
+                <h3 id="location-picker-title">Set Service Location</h3>
+                <span class="modal-nav-btn" style="visibility:hidden"><i class="fas fa-arrow-left"></i></span>
+            </div>
+            <div class="modal-body location-picker-body">
+                <div class="location-search-wrap">
+                    <i class="fas fa-search location-search-icon"></i>
+                    <input type="text" id="location-search-input" placeholder="Search for area, street name..." autocomplete="off">
+                    <button type="button" class="clear-search-btn hidden" aria-label="Clear search"><i class="fas fa-times-circle"></i></button>
+                    <div id="location-search-results" class="location-search-results hidden"></div>
+                </div>
+
+                <div class="location-map-wrap">
+                    <div id="location-picker-map" class="location-picker-map"></div>
+                    <div class="location-center-pin">
+                        <i class="fas fa-map-marker-alt"></i>
+                        <span class="location-center-pin-dot"></span>
+                    </div>
+                    <button type="button" id="location-picker-gps-btn" class="location-gps-fab" aria-label="Use current location">
+                        <i class="fas fa-crosshairs"></i>
+                    </button>
+                </div>
+
+                <div class="location-preview">
+                    <i class="fas fa-map-marker-alt"></i>
+                    <div>
+                        <h4 id="location-preview-title">Adjust Pin to your Doorstep</h4>
+                        <p id="location-preview-subtitle">Move the map to set your exact service location.</p>
+                    </div>
+                </div>
+
+                <div class="save-as-tags hidden">
+                    <span class="save-as-label">Save as:</span>
+                    <button type="button" class="tag-btn active" data-tag-name="Home"><i class="fas fa-home"></i> Home</button>
+                    <button type="button" class="tag-btn" data-tag-name="Office"><i class="fas fa-briefcase"></i> Office</button>
+                    <button type="button" class="tag-btn" data-tag-name="Other"><i class="fas fa-map-marker-alt"></i> Other</button>
+                </div>
+
+                <button type="button" id="location-confirm-btn" class="auth-btn">Confirm Location</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Modal -->
+    <div id="booking-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-content booking-modal-content">
+            <div class="modal-header">
+                <h3>Select Appointment Slot</h3>
+                <button class="modal-nav-btn booking-modal-close-btn" aria-label="Close booking"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="booking-modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Review Modal -->
+    <div id="review-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="review-modal-title">Write a Review</h3>
+                <button id="review-modal-close-btn" class="modal-nav-btn" aria-label="Close review"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="review-form">
+                    <div class="form-group">
+                        <label>Your Rating</label>
+                        <div id="review-star-rating-input" class="interactive-star-rating">
+                            <button type="button" data-rating="1"><i class="far fa-star"></i></button>
+                            <button type="button" data-rating="2"><i class="far fa-star"></i></button>
+                            <button type="button" data-rating="3"><i class="far fa-star"></i></button>
+                            <button type="button" data-rating="4"><i class="far fa-star"></i></button>
+                            <button type="button" data-rating="5"><i class="far fa-star"></i></button>
+                        </div>
+                        <input type="hidden" id="review-rating-value" value="0">
+                    </div>
+                    <div class="form-group">
+                        <label for="review-comment-input">Your Feedback</label>
+                        <textarea id="review-comment-input" class="form-group-input" rows="4" placeholder="Share your experience with this service..."></textarea>
+                    </div>
+                    <button type="submit" class="auth-btn">Submit Review</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Order Detail Modal -->
+    <div id="order-details-summary-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Order Summary</h3>
+                <button id="order-summary-modal-close-btn" class="modal-nav-btn" aria-label="Close summary"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="order-summary-modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- Enquiry Modal -->
+    <div id="enquiry-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Make an Enquiry</h3>
+                <button id="enquiry-modal-close-btn" class="modal-nav-btn" aria-label="Close enquiry"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="enquiry-form">
+                    <div class="form-group">
+                        <label for="enquiry-name">Full Name</label>
+                        <input type="text" id="enquiry-name" name="name" class="form-group-input" placeholder="Your Name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="enquiry-mobile">Mobile Number</label>
+                        <input type="tel" id="enquiry-mobile" name="mobile" class="form-group-input" placeholder="10-digit mobile number" maxlength="10" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="enquiry-car">Car Name</label>
+                        <input type="text" id="enquiry-car" name="car" class="form-group-input" placeholder="e.g. Maruti Swift" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="enquiry-address">Address / Area</label>
+                        <input type="text" id="enquiry-address" name="address" class="form-group-input" placeholder="e.g. Krishnanagar">
+                    </div>
+                    <div class="form-group">
+                        <label for="enquiry-service">I'm interested in...</label>
+                        <select id="enquiry-service" name="service" class="form-group-input" required>
+                            <option value="">Select Service Type</option>
+                            <option value="Car Wash">Car Wash</option>
+                            <option value="Car Care">Car Care / Detailing</option>
+                            <option value="Tyre Replacement">Tyre Replacement</option>
+                            <option value="Battery Replacement">Battery Replacement</option>
+                            <option value="General Servicing">General Servicing</option>
+                            <option value="Our Products">Our Products (Accessories)</option>
+                            <option value="Spare Parts">Spare Parts</option>
+                            <option value="Other">Other enquiry</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="auth-btn">Submit Enquiry</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading-overlay" class="loading-overlay hidden"><div class="loading-spinner"></div><span>Loading...</span></div>
+    <div id="notification-container"></div>
+</body>
+</html>

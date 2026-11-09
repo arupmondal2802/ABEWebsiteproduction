@@ -1,0 +1,66 @@
+
+#profile-page-modal .profile-modal-content {
+    background-color: var(--bg-primary);
+    max-width: 420px; width: 95%; height: auto; max-height: 90vh; border-radius: 16px;
+    transform: scale(0.95); transition: transform 0.3s ease-out, opacity 0.3s ease-out;
+    display: flex; flex-direction: column; overflow: hidden;
+}
+#profile-page-modal:not(.hidden) .profile-modal-content { transform: scale(1); }
+#profile-page-modal .modal-header { background: var(--bg-secondary); border-bottom: 1px solid var(--border-tertiary); }
+#profile-page-modal .profile-modal-body { padding: 0; overflow-y: auto; }
+#profile-page-modal .modal-header h3 { text-transform: none; font-size: 20px; }
+#profile-modal-close-btn { margin-left: auto; }
+#profile-modal-back-btn:not(.hidden) + #profile-modal-title { padding-right: 30px; }
+
+/* Dashboard View */
+#profile-dashboard-view { display: flex; flex-direction: column; gap: 15px; padding: 15px; }
+.profile-header-card { display: flex; align-items: center; gap: 15px; background-color: var(--bg-secondary); padding: 20px; border-radius: 12px; }
+.profile-avatar { width: 60px; height: 60px; border-radius: 50%; background-color: var(--bg-tertiary); display: flex; align-items: center; justify-content: center; font-size: 24px; color: var(--brand-primary); flex-shrink: 0; border: 2px solid var(--brand-primary); }
+.profile-info { flex-grow: 1; }
+.profile-info h3 { margin: 0 0 4px; font-size: 18px; color: var(--text-primary); }
+.profile-info p { margin: 0; font-size: 14px; color: var(--text-secondary); }
+.edit-profile-link { background: none; border: none; color: var(--brand-primary); font-size: 18px; cursor: pointer; padding: 5px; border-radius: 50%; }
+.edit-profile-link:hover { background-color: var(--bg-tertiary); }
+.profile-menu-list { background-color: var(--bg-secondary); border-radius: 12px; overflow: hidden; }
+.profile-menu-item { display: flex; align-items: center; padding: 15px; cursor: pointer; border-bottom: 1px solid var(--border-tertiary); transition: background-color 0.2s ease; }
+.profile-menu-item:last-child { border-bottom: none; }
+.profile-menu-item:hover { background-color: var(--bg-tertiary); }
+.profile-menu-item .menu-icon { font-size: 18px; color: var(--text-secondary); width: 25px; text-align: center; margin-right: 15px; }
+.profile-menu-item span { flex-grow: 1; font-weight: 500; color: var(--text-primary); }
+.menu-badge { background-color: var(--brand-primary); color: var(--text-inverted); font-size: 12px; font-weight: bold; padding: 2px 8px; border-radius: 10px; margin-right: 10px; }
+.menu-chevron { color: var(--text-muted); }
+.profile-logout-container { margin-top: auto; }
+.logout-button { width: 100%; padding: 15px; border: none; border-radius: 12px; background-color: var(--bg-secondary); color: var(--error-color); font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: background-color 0.2s ease; }
+.logout-button:hover { background-color: #fee2e2; }
+body[data-theme="dark"] .logout-button:hover { background-color: #3e2121; }
+
+/* Edit View */
+#profile-edit-view { padding: 20px; background-color: var(--bg-secondary); }
+.profile-avatar-edit-container { position: relative; width: 100px; height: 100px; margin: 0 auto 25px; }
+.profile-avatar-edit { width: 100%; height: 100%; border-radius: 50%; background-color: var(--bg-tertiary); display: flex; align-items: center; justify-content: center; font-size: 40px; color: var(--brand-primary); border: 3px solid var(--border-primary); }
+.avatar-edit-button { position: absolute; bottom: 0; right: 0; width: 32px; height: 32px; border-radius: 50%; background-color: var(--brand-primary); color: var(--text-inverted); border: 2px solid var(--bg-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.form-group-row { display: flex; gap: 15px; }
+.form-group-row .form-group { flex: 1; }
+.form-group { margin-bottom: 20px; }
+.form-group label { display: block; font-weight: 600; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary); }
+.form-group-input { width: 100%; padding: 12px 15px; border-radius: 8px; border: 1px solid var(--border-primary); font-size: 16px; background-color: var(--bg-secondary); color: var(--text-primary); }
+.form-group-input:focus { outline: none; border-color: var(--brand-primary); box-shadow: 0 0 0 2px var(--shadow-color); }
+.form-group input[readonly] { background-color: var(--bg-tertiary); cursor: not-allowed; color: var(--text-secondary); }
+
+/* Address Views */
+#profile-addresses-view, #profile-address-edit-view { padding: 20px; background-color: var(--bg-secondary); }
+.address-list { display: flex; flex-direction: column; gap: 15px; margin-bottom: 20px; }
+.address-card { display: flex; gap: 15px; align-items: center; padding: 15px; border-radius: 12px; border: 1px solid var(--border-tertiary); background-color: var(--bg-tertiary); }
+.address-card-icon { font-size: 20px; color: var(--brand-primary); width: 30px; text-align: center; }
+.address-card-details { flex-grow: 1; }
+.address-card-details h4 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.address-card-details p { margin: 0; font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
+.address-card-actions { display: flex; gap: 8px; }
+.address-action-btn { background: none; border: none; cursor: pointer; font-size: 16px; color: var(--text-secondary); padding: 8px; border-radius: 50%; width: 36px; height: 36px; }
+.address-action-btn:hover { background-color: var(--border-secondary); }
+.address-action-btn.delete-btn:hover { color: var(--error-color); }
+.address-action-btn.edit-btn:hover { color: var(--brand-primary); }
+.form-label-with-action { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.form-label-with-action label { margin-bottom: 0; }
+.text-btn { background: none; border: none; color: var(--brand-primary); font-weight: 600; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 5px; padding: 0; }
+.text-btn:hover { text-decoration: underline; }

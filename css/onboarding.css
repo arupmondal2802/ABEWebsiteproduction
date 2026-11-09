@@ -1,0 +1,191 @@
+
+.onboarding-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 10000;
+    pointer-events: none; /* Let click logic be handled by specific blockers if needed, or SVG approach */
+}
+
+/* The element that creates the dark background with a 'hole' */
+.onboarding-highlight-box {
+    position: fixed;
+    z-index: 10001;
+    border-radius: 8px;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.75); /* Darker, more premium overlay */
+    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1); /* Smooth easing */
+    pointer-events: none; /* Allow clicking through the hole */
+    opacity: 0;
+}
+
+/* Pulsing ring effect around the target */
+.onboarding-highlight-box::after {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: -4px;
+    right: -4px;
+    bottom: -4px;
+    border: 2px solid var(--brand-accent);
+    border-radius: 10px;
+    animation: pulseBorder 2s infinite;
+    opacity: 0;
+}
+
+@keyframes pulseBorder {
+    0% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(1.05); opacity: 0; }
+}
+
+.onboarding-tooltip {
+    position: fixed;
+    z-index: 10002;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    padding: 20px;
+    border-radius: 12px;
+    width: 320px;
+    max-width: 90vw;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-tertiary);
+    transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+    opacity: 0;
+    /* Arrow logic can be added here or simple float */
+}
+
+/* Tooltip Arrow */
+.onboarding-tooltip::before {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: var(--bg-secondary);
+    transform: rotate(45deg);
+    border-left: 1px solid var(--border-tertiary);
+    border-top: 1px solid var(--border-tertiary);
+    z-index: -1;
+}
+
+/* Dynamic classes for arrow position */
+.onboarding-tooltip.bottom::before {
+    top: -7px; left: 50%; margin-left: -6px;
+}
+.onboarding-tooltip.top::before {
+    bottom: -7px; left: 50%; margin-left: -6px;
+    border-left: none; border-top: none;
+    border-right: 1px solid var(--border-tertiary);
+    border-bottom: 1px solid var(--border-tertiary);
+}
+
+#onboarding-tooltip-content h3 {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--brand-primary);
+    margin: 0 0 8px;
+}
+
+#onboarding-tooltip-content p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin: 0 0 20px;
+}
+
+.onboarding-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 15px;
+}
+
+.onboarding-step-dots {
+    display: flex;
+    gap: 5px;
+}
+
+.step-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--border-primary);
+    transition: background-color 0.3s;
+}
+.step-dot.active {
+    background-color: var(--brand-primary);
+}
+
+.onboarding-btn {
+    background: var(--bg-tertiary);
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+    color: var(--text-primary);
+    transition: all 0.2s;
+}
+
+.onboarding-btn:hover {
+    background-color: var(--border-primary);
+}
+
+.onboarding-btn.primary {
+    background-color: var(--brand-primary);
+    color: var(--text-inverted);
+    box-shadow: 0 4px 12px rgba(var(--brand-primary-rgb), 0.3);
+}
+.onboarding-btn.primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 15px rgba(var(--brand-primary-rgb), 0.4);
+}
+
+.onboarding-btn.text-only {
+    background: none;
+    padding: 0;
+    color: var(--text-secondary);
+}
+.onboarding-btn.text-only:hover {
+    color: var(--text-primary);
+}
+
+/* Beacon (Pulsing Dot) */
+.onboarding-beacon {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    z-index: 9990;
+    cursor: pointer;
+}
+
+.onboarding-beacon::before {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background-color: var(--brand-accent);
+    border-radius: 50%;
+    top: 4px;
+    left: 4px;
+    z-index: 2;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+.onboarding-beacon::after {
+    content: '';
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background-color: var(--brand-accent);
+    border-radius: 50%;
+    opacity: 0.6;
+    animation: beaconPulse 2s infinite;
+    z-index: 1;
+}
+
+@keyframes beaconPulse {
+    0% { transform: scale(0.8); opacity: 0.8; }
+    100% { transform: scale(2.5); opacity: 0; }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "car_brands" ADD COLUMN "sort_order" integer;

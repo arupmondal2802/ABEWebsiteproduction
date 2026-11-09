@@ -1,0 +1,120 @@
+import { eq } from 'drizzle-orm';
+import { parseCookies, verifySession, signSession, buildSetCookie, buildClearCookie } from './session.js';
+// Dynamically imported (not a static import) so this module stays loadable by plain Node scripts
+// (scripts/hash-admin-password.mjs, scripts/seed-admin-password.mjs) that only need
+// createAdminPasswordHash/verifyAdminPassword — those never touch Postgres, and Node can't
+// natively load db.js's db/schema.ts import without a TS loader.
+const loadDb = () => import('./db.js');
+
+const ADMIN_COOKIE = 'abe_admin_sess';
+const CUSTOMER_COOKIE = 'abe_customer_sess';
+const ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60; // 8 hours
+const CUSTOMER_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+export const jsonError = (message, status = 401) =>
+  new Response(JSON.stringify({ status: 'error', message }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+export const requireAdminSession = async (request, env) => {
+  const cookies = parseCookies(request);
+  const payload = await verifySession(cookies[ADMIN_COOKIE], env.SESSION_SECRET);
+  if (!payload || payload.role !== 'admin') return { error: jsonError('Admin session required.') };
+  return { payload };
+};
+
+export const requireCustomerSession = async (request, env) => {
+  const cookies = parseCookies(request);
+  const payload = await verifySession(cookies[CUSTOMER_COOKIE], env.SESSION_SECRET);
+  if (!payload || payload.role !== 'customer' || !payload.mobile) return { error: jsonError('Login required.') };
+  return { payload };
+};
+
+export const issueAdminSessionCookie = async (env) => {
+  const token = await signSession({ role: 'admin', exp: Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000 }, env.SESSION_SECRET);
+  return buildSetCookie(ADMIN_COOKIE, token, { maxAgeSeconds: ADMIN_SESSION_TTL_SECONDS });
+};
+
+export const issueCustomerSessionCookie = async (mobile, env) => {
+  const token = await signSession({ role: 'customer', mobile, exp: Date.now() + CUSTOMER_SESSION_TTL_SECONDS * 1000 }, env.SESSION_SECRET);
+  return buildSetCookie(CUSTOMER_COOKIE, token, { maxAgeSeconds: CUSTOMER_SESSION_TTL_SECONDS });
+};
+
+export const clearAdminSessionCookie = () => buildClearCookie(ADMIN_COOKIE);
+export const clearCustomerSessionCookie = () => buildClearCookie(CUSTOMER_COOKIE);
+
+// --- Admin password hashing (PBKDF2 via Web Crypto — no bcrypt dependency needed/available in Workers) ---
+
+const DEFAULT_PBKDF2_ITERATIONS = 100000;
+
+const toHex = (bytes) => Array.from(new Uint8Array(bytes)).map((b) => b.toString(16).padStart(2, '0')).join('');
+const fromHex = (hex) => new Uint8Array(hex.match(/.{2}/g).map((b) => parseInt(b, 16)));
+
+const deriveHash = async (password, saltHex, iterations) => {
+  const salt = fromHex(saltHex);
+  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, keyMaterial, 256);
+  return toHex(bits);
+};
+
+// Run once locally to provision the ADMIN_PASSWORD_HASH secret — not used at request time.
+// See scripts/hash-admin-password.mjs.
+export const createAdminPasswordHash = async (password, iterations = DEFAULT_PBKDF2_ITERATIONS) => {
+  const saltHex = toHex(crypto.getRandomValues(new Uint8Array(16)));
+  const hashHex = await deriveHash(password, saltHex, iterations);
+  return `${saltHex}:${iterations}:${hashHex}`;
+};
+
+export const verifyAdminPassword = async (password, storedHash) => {
+  const [saltHex, iterationsStr, expectedHex] = (storedHash || '').split(':');
+  if (!saltHex || !iterationsStr || !expectedHex) return false;
+  const actualHex = await deriveHash(password, saltHex, parseInt(iterationsStr, 10));
+  if (actualHex.length !== expectedHex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actualHex.length; i++) diff |= actualHex.charCodeAt(i) ^ expectedHex.charCodeAt(i);
+  return diff === 0;
+};
+
+// The admin password hash lives in Postgres (single row, id=1), not a Worker secret — secrets set
+// via `wrangler secret put` are write-only from inside a running Worker, so a self-service
+// "change password" screen would be impossible if it stayed as env.ADMIN_PASSWORD_HASH.
+export const getAdminPasswordHash = async (env) => {
+  const { db, schema } = await loadDb();
+  const rows = await db(env).select().from(schema.adminAuth).where(eq(schema.adminAuth.id, 1)).limit(1);
+  return rows[0]?.passwordHash || null;
+};
+
+export const setAdminPasswordHash = async (env, passwordHash) => {
+  const { db, schema } = await loadDb();
+  await db(env)
+    .insert(schema.adminAuth)
+    .values({ id: 1, passwordHash, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: schema.adminAuth.id, set: { passwordHash, updatedAt: new Date() } });
+};
+
+// --- MSG91 access-token verification ---
+
+// Mirrors the Apps Script's normalizeMobile() exactly — every mobile stored/looked-up anywhere
+// in this system (users.mobile PK, orders.user_mobile, session identity) is the last 10 digits.
+export const normalizeMobile = (mobile) => String(mobile || '').replace(/\D/g, '').slice(-10);
+
+// NOTE: endpoint path + response shape assumed from MSG91's v5 widget docs; MSG91's own docs site
+// is JS-rendered and wouldn't yield the exact spec via search/fetch, so this is being verified
+// against a real response (see the console.error logging below) rather than trusted blindly.
+export const verifyMsg91AccessToken = async (accessToken, env) => {
+  if (!env.MSG91_AUTH_KEY) { console.error('[verifyMsg91AccessToken] MSG91_AUTH_KEY is not set.'); return null; }
+  const response = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({ authkey: env.MSG91_AUTH_KEY, 'access-token': accessToken }),
+  });
+  const rawBody = await response.text();
+  console.error(`[verifyMsg91AccessToken] HTTP ${response.status}, body: ${rawBody}`);
+  if (!response.ok) return null;
+  let data;
+  try { data = JSON.parse(rawBody); } catch { console.error('[verifyMsg91AccessToken] Response was not JSON.'); return null; }
+  if (data.type !== 'success' || !data.message) return null;
+  const mobile = normalizeMobile(data.message); // MSG91 sends the mobile with country code (e.g. 91XXXXXXXXXX)
+  return mobile.length === 10 ? mobile : null;
+};

@@ -12,9 +12,11 @@ import { renderTyreReplacementPageToString } from './pages/tyreReplacement.js';
 import { renderBatteryReplacementPageToString } from './pages/batteryReplacement.js';
 import { renderServicingPageToString } from './pages/servicing.js';
 import { renderServiceDetailPageToString } from './pages/serviceDetail.js';
+import { renderAllServicesPageToString } from './pages/allServices.js';
 import { slugToTitle, slugify } from './dom-helpers.js';
 import { MAIN_BACKEND_URL } from './config.js';
 import { normalizeBannersList } from './lib/bannerHelpers.js';
+import { HOMEPAGE_BANNERS } from './lib/productsCatalog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,24 +31,21 @@ const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 // --- Security Headers Middleware ---
 app.use((req, res, next) => {
     res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     const cspDirectives = [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://cdnjs.cloudflare.com https://verify.msg91.com https://unpkg.com https://esm.sh https://aistudiocdn.com https://checkout.razorpay.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com",
+        "default-src 'self' https: data: blob:",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https: blob:",
+        "style-src 'self' 'unsafe-inline' https: fonts.googleapis.com cdnjs.cloudflare.com unpkg.com",
         "img-src 'self' data: https: blob:",
-        "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com",
-        "connect-src 'self' https://script.google.com https://nominatim.openstreetmap.org https://*.r2.cloudflarestorage.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://api.razorpay.com https://lumberjack.razorpay.com",
-        "frame-src 'self' https://www.googletagmanager.com https://www.googletagmanager.com/ns.html",
+        "media-src 'self' data: https: blob:",
+        "font-src 'self' data: https: fonts.gstatic.com cdnjs.cloudflare.com",
+        "connect-src 'self' https: wss: blob:",
+        "frame-src 'self' https: blob: about:",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
-        "frame-ancestors 'self'",
-        "upgrade-insecure-requests",
-        "require-trusted-types-for 'script'"
+        "frame-ancestors *"
     ];
     res.setHeader('Content-Security-Policy', cspDirectives.join('; '));
     next();
@@ -131,8 +130,11 @@ app.get('/sitemap.xml', async (req, res) => {
 app.get('/', async (req, res) => {
     try {
         const homepageData = await fetchFromApi('getHomepageData');
-        // Normalize banners directly from the database only
-        homepageData.banners = normalizeBannersList(homepageData.banners || []);
+        // Normalize banners directly from the database or updated catalog
+        const dbBanners = normalizeBannersList(homepageData.banners || []);
+        homepageData.banners = (HOMEPAGE_BANNERS && HOMEPAGE_BANNERS.length > 0)
+            ? HOMEPAGE_BANNERS
+            : dbBanners;
         const pageContent = renderHomePageToString(homepageData);
         const fullHtml = createPageTemplate({
             title: 'A Big Engine | Doorstep Car Service in Krishnanagar',
@@ -144,6 +146,25 @@ app.get('/', async (req, res) => {
         res.send(fullHtml);
     } catch (error) {
         console.error('SSR Error (Homepage):', error);
+        res.status(200).sendFile(path.resolve(__dirname, 'index.html'));
+    }
+});
+
+// SSR route for All Services overview
+app.get('/services', async (req, res) => {
+    try {
+        const { services } = await fetchFromApi('getAllServices');
+        const pageContent = `<div id="all-services-content" class="service-page-container">${renderAllServicesPageToString({ services })}</div>`;
+        const fullHtml = createPageTemplate({
+            title: 'All Doorstep Car Services in Krishnanagar | A Big Engine',
+            description: 'Explore all professional doorstep car services from A Big Engine in Krishnanagar. Car washing, periodic maintenance, ceramic detailing, tyre replacement, and battery installation.',
+            content: pageContent,
+            initialState: { services },
+            canonicalUrl: 'https://abigengine.com/services'
+        });
+        res.send(fullHtml);
+    } catch (error) {
+        console.error('SSR Error (/services):', error);
         res.status(200).sendFile(path.resolve(__dirname, 'index.html'));
     }
 });
@@ -225,6 +246,119 @@ app.post('/api/razorpay/verify-payment', async (req, res) => {
         res.json({ success: true, verified: expected === razorpay_signature });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
+    }
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
+const envMapsKey = process.env.GOOGLE_MAPS_API_KEY;
+const GOOGLE_MAPS_KEY = (!envMapsKey || envMapsKey === 'placeholder' || envMapsKey.includes('placeholder'))
+  ? 'AIzaSyCKvKnwuiCfVbgmFgAp_EP17GV9PuGvy5M'
+  : envMapsKey;
+
+app.get('/api/geo/config', (req, res) => {
+    res.json({ apiKey: GOOGLE_MAPS_KEY });
+});
+
+app.get('/api/geo/reverse', async (req, res) => {
+    try {
+        const lat = parseFloat(req.query.lat || '23.4068');
+        const lon = parseFloat(req.query.lon || '88.4992');
+        if (GOOGLE_MAPS_KEY) {
+            const googleUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lon}&region=in&key=${GOOGLE_MAPS_KEY}`;
+            const r = await fetch(googleUrl);
+            const data = await r.json();
+            if (data.status === 'OK' && data.results && data.results.length > 0) {
+                const best = data.results[0];
+                const comps = best.address_components || [];
+                const pick = (...types) => {
+                    for (const t of types) {
+                        const hit = comps.find((c) => c.types && c.types.includes(t));
+                        if (hit) return hit.long_name;
+                    }
+                    return undefined;
+                };
+                return res.json({
+                    address: {
+                        road: pick('route'),
+                        suburb: pick('neighborhood', 'sublocality_level_3', 'sublocality_level_2'),
+                        city: pick('locality', 'postal_town', 'sublocality_level_1') || 'Krishnanagar',
+                        state: pick('administrative_area_level_1') || 'West Bengal',
+                        postcode: pick('postal_code') || '741101',
+                        country: pick('country') || 'India',
+                    },
+                    display_name: best.formatted_address || '',
+                    lat: String(lat),
+                    lon: String(lon),
+                });
+            }
+        }
+        const osmRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`, {
+            headers: { 'User-Agent': 'abigengine-site/1.0' }
+        });
+        const osmData = await osmRes.json();
+        res.json(osmData);
+    } catch (err) {
+        res.status(500).json({ error: 'Reverse geocode failed', message: err.message });
+    }
+});
+
+app.get('/api/geo/search', async (req, res) => {
+    try {
+        const query = (req.query.q || '').trim();
+        if (query.length < 3) return res.json([]);
+        if (GOOGLE_MAPS_KEY) {
+            const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Goog-Api-Key': GOOGLE_MAPS_KEY,
+                    'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.types',
+                },
+                body: JSON.stringify({
+                    textQuery: query,
+                    regionCode: 'IN',
+                    pageSize: 5,
+                    locationRestriction: {
+                        rectangle: {
+                            low: { latitude: 21.8, longitude: 87.4 },
+                            high: { latitude: 24.6, longitude: 89.4 },
+                        },
+                    },
+                }),
+            });
+            const data = await response.json();
+            if (response.ok && data.places) {
+                const results = data.places.map((p) => ({
+                    lat: String(p.location?.latitude ?? ''),
+                    lon: String(p.location?.longitude ?? ''),
+                    display_name: p.formattedAddress ? `${p.displayName?.text || ''}, ${p.formattedAddress}` : (p.displayName?.text || ''),
+                    type: p.types?.[0] || 'place',
+                }));
+                return res.json(results);
+            }
+        }
+        res.json([]);
+    } catch (err) {
+        res.status(500).json({ error: 'Search failed', message: err.message });
+    }
+});
+
+app.get('/api/geo/pincode', async (req, res) => {
+    try {
+        const pincode = (req.query.pincode || '').trim();
+        if (!/^\d{6}$/.test(pincode)) return res.status(400).json({ error: 'Invalid pincode' });
+        if (GOOGLE_MAPS_KEY) {
+            const googleUrl = `https://maps.googleapis.com/maps/api/geocode/json?components=postal_code:${encodeURIComponent(pincode)}|country:IN&key=${GOOGLE_MAPS_KEY}`;
+            const r = await fetch(googleUrl);
+            const data = await r.json();
+            if (data.status === 'OK' && data.results && data.results[0]?.geometry?.location) {
+                const loc = data.results[0].geometry.location;
+                return res.json({ lat: loc.lat, lon: loc.lng });
+            }
+        }
+        res.status(404).json({ error: 'Pincode not found' });
+    } catch (err) {
+        res.status(500).json({ error: 'Pincode lookup failed', message: err.message });
     }
 });
 // ─────────────────────────────────────────────────────────────────────────────

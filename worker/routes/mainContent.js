@@ -1,6 +1,7 @@
 import { eq, asc, sql as rawSql } from 'drizzle-orm';
 import { db, schema } from '../db.js';
 import { requireAdminSession } from '../auth.js';
+import { HOMEPAGE_BANNERS } from '../../lib/productsCatalog.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -27,10 +28,13 @@ const getHomepage = async (env) => {
     database.select().from(schema.testimonials).orderBy(asc(schema.testimonials.sortOrder)),
     database.select().from(schema.banners).orderBy(asc(schema.banners.sortOrder)),
   ]);
+  const banners = bannerRows.length > 0
+    ? bannerRows.map(({ sortOrder, ...b }) => b)
+    : HOMEPAGE_BANNERS;
   return ok({
     reels: reelRows.map(({ sortOrder, ...r }) => r),
     testimonials: testimonialRows.map(({ sortOrder, ...t }) => t),
-    banners: bannerRows.map(({ sortOrder, ...b }) => b),
+    banners,
   });
 };
 

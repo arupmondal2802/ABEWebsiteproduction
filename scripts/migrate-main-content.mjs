@@ -13,6 +13,7 @@
 //
 // Usage: npm run db:migrate-main-content   (reads DATABASE_URL from .env.local)
 import pg from 'pg';
+import { HOMEPAGE_BANNERS } from '../lib/productsCatalog.js';
 
 const MAIN_CONTENT_BACKEND_URL = process.env.MAIN_CONTENT_BACKEND_URL
   || 'https://script.google.com/macros/s/AKfycbxzQSenquX_QqEgMibJJ8ThzeRAYrApactMiEOTGr7jlDGM-Kc5wJxNez0lOlDZKO9B/exec';
@@ -172,17 +173,19 @@ const migrateHomepageContent = async () => {
       VALUES (${t.text || t.title || ''}, ${t.customerName || ''}, ${t.mediaUrl || t.videoUrl || ''}, ${i})`;
   }
 
-  console.log(`Migrating ${banners.length} banners...`);
+  const bannersToMigrate = HOMEPAGE_BANNERS && HOMEPAGE_BANNERS.length > 0 ? HOMEPAGE_BANNERS : banners;
+  console.log(`Migrating ${bannersToMigrate.length} banners...`);
   await sql`DELETE FROM banners`;
-  for (let i = 0; i < banners.length; i++) {
-    const b = banners[i];
+  for (let i = 0; i < bannersToMigrate.length; i++) {
+    const b = bannersToMigrate[i];
     await sql`
-      INSERT INTO banners (title, image_url, link_url, placement, status, scaling, sort_order)
-      VALUES (${b.title || ''}, ${b.imageUrl || ''}, ${b.linkUrl || ''}, ${b.placement || 'home-body'},
-        ${b.status || 'active'}, ${b.scaling || 'cover'}, ${i})`;
+      INSERT INTO banners (id, title, image_url, link_url, placement, status, scaling, sort_order)
+      OVERRIDING SYSTEM VALUE
+      VALUES (${b.id || (i + 1)}, ${b.title || ''}, ${b.imageUrl || b.image_url || ''}, ${b.linkUrl || b.link_url || ''}, ${b.placement || 'home-body'},
+        ${b.status || 'active'}, ${b.scaling || 'cover'}, ${b.sortOrder ?? b.sort_order ?? i})`;
   }
 
-  return { reels: reels.length, testimonials: testimonials.length, banners: banners.length };
+  return { reels: reels.length, testimonials: testimonials.length, banners: bannersToMigrate.length };
 };
 
 const migrateCarData = async () => {

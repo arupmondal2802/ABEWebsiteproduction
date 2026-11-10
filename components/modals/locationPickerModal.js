@@ -2,7 +2,7 @@ import * as state from '../../state.js';
 import * as api from '../../api.js';
 import { showNotification, reverseGeocode, updateDeliveryCharge } from '../../lib/utils.js';
 import { setButtonLoadingState, debounce } from '../../dom-helpers.js';
-import { setOptions, importLibrary } from '@googlemaps/js-api-loader';
+import { GOOGLE_MAPS_API_KEY } from '../../config.js';
 
 const LAST_LOCATION_KEY = 'lastSelectedLocation';
 const DEFAULT_COORDS = { lat: 23.4063, lon: 88.5022 }; // Krishnanagar
@@ -75,14 +75,44 @@ const loadGoogleMaps = async () => {
         } catch (e) {
             console.warn('[Google Maps] Could not fetch config key:', e);
         }
+        if (!apiKey || apiKey === 'placeholder' || apiKey.includes('placeholder')) {
+            apiKey = GOOGLE_MAPS_API_KEY || 'AIzaSyCKvKnwuiCfVbgmFgAp_EP17GV9PuGvy5M';
+        }
 
-        setOptions({
-            key: apiKey,
-            v: 'weekly',
+        if (window.google?.maps?.Map) {
+            return { Map: window.google.maps.Map };
+        }
+
+        await new Promise((resolve, reject) => {
+            const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
+            if (existing) {
+                if (window.google?.maps?.Map) return resolve();
+                existing.addEventListener('load', () => resolve());
+                existing.addEventListener('error', (err) => reject(err));
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&v=weekly&libraries=maps,marker`;
+            script.async = true;
+            script.defer = true;
+            script.onload = () => resolve();
+            script.onerror = (err) => {
+                console.warn('[Google Maps] Script loader encountered an error:', err);
+                reject(err);
+            };
+            document.head.appendChild(script);
         });
 
-        const { Map } = await importLibrary('maps');
-        return { Map };
+        if (window.google?.maps?.importLibrary) {
+            try {
+                const { Map } = await window.google.maps.importLibrary('maps');
+                return { Map };
+            } catch (e) {
+                // fallback to Map constructor on namespace
+            }
+        }
+
+        return { Map: window.google.maps.Map };
     })();
 
     return googleMapsPromise;

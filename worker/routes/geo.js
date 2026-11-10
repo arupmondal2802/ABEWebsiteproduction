@@ -18,6 +18,12 @@
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
+const DEFAULT_GOOGLE_MAPS_API_KEY = 'AIzaSyCKvKnwuiCfVbgmFgAp_EP17GV9PuGvy5M';
+const getMapsApiKey = (env) => {
+  const k = env?.GOOGLE_MAPS_API_KEY;
+  return (!k || k === 'placeholder' || k.includes('placeholder')) ? DEFAULT_GOOGLE_MAPS_API_KEY : k;
+};
+
 // Bump whenever the shape or field mapping of a cached response changes. Cached
 // entries live for a day (reverse) and a week (pincode), so without this a mapping
 // fix would not reach coordinates that had already been looked up.
@@ -88,9 +94,10 @@ const reverseGeocode = async (lat, lon, env, ctx) => {
   if (cached) return cached;
 
   let payload;
-  if (env.GOOGLE_MAPS_API_KEY) {
+  const mapsApiKey = getMapsApiKey(env);
+  if (mapsApiKey) {
     const res = await fetch(
-      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${key}&region=in&key=${env.GOOGLE_MAPS_API_KEY}`
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${key}&region=in&key=${mapsApiKey}`
     );
     const data = await res.json();
 
@@ -143,12 +150,13 @@ const nominatimReverse = async (lat, lon) => {
  * selection to resolve them.
  */
 const searchPlaces = async (query, env) => {
-  if (env.GOOGLE_MAPS_API_KEY) {
+  const mapsApiKey = getMapsApiKey(env);
+  if (mapsApiKey) {
     const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Goog-Api-Key': env.GOOGLE_MAPS_API_KEY,
+        'X-Goog-Api-Key': mapsApiKey,
         'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.types',
       },
       body: JSON.stringify({
@@ -205,9 +213,10 @@ const geocodePincode = async (pincode, env, ctx) => {
   if (cached) return cached;
 
   let coords = null;
-  if (env.GOOGLE_MAPS_API_KEY) {
+  const mapsApiKey = getMapsApiKey(env);
+  if (mapsApiKey) {
     const res = await fetch(
-      `https://maps.googleapis.com/maps/api/geocode/json?components=postal_code:${pincode}|country:IN&key=${env.GOOGLE_MAPS_API_KEY}`
+      `https://maps.googleapis.com/maps/api/geocode/json?components=postal_code:${pincode}|country:IN&key=${mapsApiKey}`
     );
     const data = await res.json();
     const loc = data.results?.[0]?.geometry?.location;
@@ -246,6 +255,10 @@ export async function handleGeoRoute(request, env, url, ctx) {
     return json({ error: 'Not found.' }, 404);
   }
 
+  if (path === 'config') {
+    return json({ apiKey: getMapsApiKey(env) });
+  }
+
   if (path === 'reverse') {
     const lat = parseFloat(url.searchParams.get('lat'));
     const lon = parseFloat(url.searchParams.get('lon'));
@@ -270,3 +283,4 @@ export async function handleGeoRoute(request, env, url, ctx) {
 
   return json({ error: 'Not found.' }, 404);
 }
+

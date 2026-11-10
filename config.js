@@ -1,1 +1,2 @@
 export const MAIN_BACKEND_URL='https://script.google.com/macros/s/AKfycbxzQSenquX_QqEgMibJJ8ThzeRAYrApactMiEOTGr7jlDGM-Kc5wJxNez0lOlDZKO9B/exec';export const MSG91_WIDGET_ID='3567446c4833333230373539';export const MSG91_TOKEN_AUTH='462470TotkJtRYB46890bfa3P1';
+export const GOOGLE_MAPS_API_KEY='AIzaSyCKvKnwuiCfVbgmFgAp_EP17GV9PuGvy5M';

@@ -1,7 +1,7 @@
 
 
 
-import*as state from'./state.js';import * as analytics from './analytics.js';const hideAllPages=()=>{const allContentIds=['home-content','about-us-content','car-wash-content','battery-replacement-content','tyre-replacement-content','car-care-content','service-detail-page-content','my-order-content','my-orders-list-content','order-details-content','payment-method-content','order-confirmation-content','legal-policies-content','servicing-content','our-products-content','spare-parts-content','my-cars-content','car-detail-content','admin-content'];allContentIds.forEach(id=>document.getElementById(id)?.classList.add('hidden'));document.getElementById('nav-back-btn')?.classList.add('hidden');};let clearPageIntervals=()=>{};let isNavigating = false;
+import*as state from'./state.js';import * as analytics from './analytics.js';const hideAllPages=()=>{const allContentIds=['home-content','about-us-content','all-services-content','car-wash-content','battery-replacement-content','tyre-replacement-content','car-care-content','service-detail-page-content','my-order-content','my-orders-list-content','order-details-content','payment-method-content','order-confirmation-content','legal-policies-content','servicing-content','our-products-content','spare-parts-content','my-cars-content','car-detail-content','admin-content'];allContentIds.forEach(id=>document.getElementById(id)?.classList.add('hidden'));document.getElementById('nav-back-btn')?.classList.add('hidden');};let clearPageIntervals=()=>{};let isNavigating = false;
 
 export async function showPage(pageName,serviceId,serviceSlug){
     if (isNavigating) return;
@@ -24,7 +24,7 @@ export async function showPage(pageName,serviceId,serviceSlug){
         state.setUserDetails(null);
     }
 
-    const servicePages=['car-wash','battery-replacement','tyre-replacement','car-care','service-detail','servicing','our-products','spare-parts'];
+    const servicePages=['services','car-wash','battery-replacement','tyre-replacement','car-care','service-detail','servicing','our-products','spare-parts'];
     const isHomePage=pageName==='home';
     const isAboutPage=pageName==='about-us';
     const isServicePage=servicePages.includes(pageName);
@@ -57,6 +57,10 @@ export async function showPage(pageName,serviceId,serviceSlug){
         case'about-us':
             activeContent=document.getElementById('about-us-content');
             import('./pages/about.js').then(about => about.renderAboutUsPage());
+            break;
+        case'services':
+            activeContent=document.getElementById('all-services-content');
+            import('./pages/allServices.js').then(m => m.initializeAllServicesPage());
             break;
         case'car-wash':
             activeContent=document.getElementById('car-wash-content');
@@ -191,7 +195,7 @@ export async function handleNavigation(){
         const page=segments[0];
         switch(page){
             case'home':case'about-us':case'my-order':case'my-orders-list':case'order-details':case'payment-method':case'order-confirmation':case'legal-policies':case'my-cars':case'car-detail':case'admin':route=page;break;
-            case'services':if(segments.length===1){route='home';}else if(segments.length===2){route=segments[1];}else if(segments.length===3){route='service-detail';params=[segments[1],segments[2]];}else{route='home';}
+            case'services':if(segments.length===1){route='services';}else if(segments.length===2){route=segments[1];}else if(segments.length===3){route='service-detail';params=[segments[1],segments[2]];}else{route='services';}
 break;
             default:route='home';break;
         }

@@ -87,10 +87,23 @@ header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items
     }
 }
 
+@media (max-width: 768px) {
+    #home-content > header,
+    header {
+        display: none !important;
+    }
+    .services-section {
+        padding-top: 85px !important;
+    }
+}
+
 @media (max-width: 480px) {
     .services-grid {
         grid-template-columns: repeat(3, 1fr);
         gap: 10px;
+    }
+    .services-section {
+        padding-top: 80px !important;
     }
     .services-header-text h2 {
         font-size: 22px;

@@ -20,7 +20,12 @@ export default defineConfig(({ mode }) => {
       plugins: [devApiPlugin()],
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
+        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
+        'process.env.GOOGLE_MAPS_API_KEY': JSON.stringify(
+          (!env.GOOGLE_MAPS_API_KEY || env.GOOGLE_MAPS_API_KEY === 'placeholder' || env.GOOGLE_MAPS_API_KEY.includes('placeholder'))
+            ? 'AIzaSyCKvKnwuiCfVbgmFgAp_EP17GV9PuGvy5M'
+            : env.GOOGLE_MAPS_API_KEY
+        )
       },
       resolve: {
         alias: {

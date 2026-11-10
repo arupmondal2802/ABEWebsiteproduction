@@ -311,11 +311,15 @@ const createVideoPlayerCard = (mediaUrl, titleContent) => {
 
     const togglePlay = () => {
         if (video.paused) {
-            video.play();
+            video.play()?.catch(() => {});
         } else {
             video.pause();
         }
     };
+
+    video.addEventListener('error', () => {
+        thumbnailCanvas.style.display = 'block';
+    });
 
     video.addEventListener('loadeddata', () => {
         thumbnailCanvas.width = video.videoWidth;

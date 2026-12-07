@@ -75,6 +75,18 @@ const apiGet = async (path, fallback) => {
   }
 };
 
+// In-memory admin token for cross-origin preview iframes where partitioned/SameSite cookies may not stick.
+// Deliberately kept in memory only (never localStorage/sessionStorage).
+let adminBearerToken = '';
+
+const authHeaders = (extra = {}) => {
+  const headers = { ...extra };
+  if (adminBearerToken) {
+    headers.Authorization = `Bearer ${adminBearerToken}`;
+  }
+  return headers;
+};
+
 // Write (POST/PUT/DELETE/PATCH) — shows a notification and returns {success:false} on failure,
 // same contract the old postToBackend() gave every save/delete call site in this codebase.
 const apiWrite = async (method, path, payload, loadingMessage) => {
@@ -82,7 +94,7 @@ const apiWrite = async (method, path, payload, loadingMessage) => {
   try {
     const response = await fetch(path, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       credentials: 'same-origin',
       body: JSON.stringify(payload ?? {}),
     });
@@ -151,6 +163,26 @@ export const saveNewOrder = async (orders) => {
   return result.success ? orders : null;
 };
 
+export const fetchAdminOrders = async () => {
+  const response = await fetch('/api/user-data/orders', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) handleSessionExpired();
+  if (!response.ok || data.status !== 'success') {
+    throw new Error(data.message || `Server responded with ${response.status}`);
+  }
+  return data.orders || [];
+};
+
+export const updateOrderStatus = async (orderId, status) => {
+  const result = await apiWrite(
+    'PATCH',
+    `/api/user-data/orders/${encodeURIComponent(orderId)}/status`,
+    { status },
+    'Updating order status...'
+  );
+  return result.success;
+};
+
 export const saveReview = async (review) => {
   if (!state.userDetails) { showNotification('You must be logged in to leave a review.', 'error'); return false; }
   const payload = { ...review, userName: `${state.userDetails.firstName} ${state.userDetails.lastName}`.trim() };
@@ -168,9 +200,17 @@ export const saveCurrentUserProfile = async () => {
   return result.success;
 };
 
-export const saveEnquiry = async (enquiryData) => {
-  const result = await apiWrite('POST', '/api/user-data/enquiries', enquiryData, 'Submitting your enquiry...');
+export const saveEnquiry = async (enquiryData, { silent = false } = {}) => {
+  const result = await apiWrite('POST', '/api/user-data/enquiries', enquiryData, silent ? null : 'Submitting your enquiry...');
   return result.success;
+};
+
+export const fetchEnquiries = async () => {
+  const response = await fetch('/api/user-data/enquiries', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+  const data = await response.json();
+  if (data.status !== 'success') throw new Error(data.message || 'Failed to load leads.');
+  return data.enquiries || [];
 };
 
 export const fetchHubs = async () => {
@@ -268,36 +308,81 @@ export const adminLogin = async (password) => {
       credentials: 'same-origin',
       body: JSON.stringify({ password }),
     });
-    const result = await response.json();
-    return { success: response.ok && result.status === 'success', message: result.message };
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && result.status === 'success') {
+      if (result.token) adminBearerToken = result.token;
+      return { success: true, message: result.message, storage: result.storage || null };
+    }
+    return { success: false, message: result.message || 'Incorrect password.', storage: result.storage || null };
   } catch (error) {
     console.error('Error logging in as admin:', error);
-    return { success: false, message: 'Could not reach the server.' };
+    return { success: false, message: 'Could not reach the server.', storage: null };
+  }
+};
+
+export const setupAdminPassword = async (password) => {
+  try {
+    const response = await fetch('/api/admin/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && result.status === 'success') {
+      if (result.token) adminBearerToken = result.token;
+      return { success: true, message: result.message, storage: result.storage || null };
+    }
+    return { success: false, message: result.message || 'Failed to configure password.', storage: result.storage || null };
+  } catch (error) {
+    console.error('Error setting up admin password:', error);
+    return { success: false, message: 'Could not reach the server.', storage: null };
   }
 };
 
 export const adminLogout = async () => {
-  try { await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }); }
+  adminBearerToken = '';
+  try { await fetch('/api/admin/logout', { method: 'POST', headers: authHeaders(), credentials: 'same-origin' }); }
   catch (error) { console.error('Error logging out:', error); }
 };
 
-// The real admin session lives in an httpOnly cookie the page's own JS can't read, so this is
-// the only reliable way for the admin panel to know "am I currently logged in" on page load.
-export const adminCheckSession = async () => {
+export const adminCheckSessionStatus = async () => {
   try {
-    const response = await fetch('/api/admin/me', { method: 'GET', credentials: 'same-origin' });
-    return response.ok;
+    const response = await fetch('/api/admin/me', {
+      method: 'GET',
+      headers: authHeaders(),
+      credentials: 'same-origin',
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && result.status === 'success') {
+      return {
+        authenticated: Boolean(result.authenticated),
+        storage: result.storage || 'neon',
+        needsSetup: false,
+      };
+    }
+    return {
+      authenticated: false,
+      storage: result.storage || null,
+      needsSetup: Boolean(result.needsSetup),
+    };
   } catch (error) {
     console.error('Error checking admin session:', error);
-    return false;
+    return { authenticated: false, storage: null, needsSetup: false };
   }
+};
+
+// Kept for backward compatibility
+export const adminCheckSession = async () => {
+  const status = await adminCheckSessionStatus();
+  return status.authenticated;
 };
 
 export const changeAdminPassword = async (currentPassword, newPassword) => {
   try {
     const response = await fetch('/api/admin/change-password', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       credentials: 'same-origin',
       body: JSON.stringify({ currentPassword, newPassword }),
     });
@@ -314,6 +399,70 @@ export const changeAdminPassword = async (currentPassword, newPassword) => {
 export const saveService = async (serviceData) => {
   const result = await apiWrite('PUT', `/api/content/services/${encodeURIComponent(serviceData.id)}`, serviceData, 'Saving service...');
   return result.success;
+};
+
+export const bulkSaveServices = async (services, onProgress) => {
+  const list = Array.isArray(services) ? services : [];
+  if (list.length === 0) {
+    return { success: false, savedCount: 0, failedCount: 0, storage: null, warning: '', errors: ['No services provided.'] };
+  }
+
+  const CHUNK_SIZE = 50;
+  const totalChunks = Math.ceil(list.length / CHUNK_SIZE);
+  let savedCount = 0;
+  let failedCount = 0;
+  let storage = null;
+  let warning = '';
+  const errors = [];
+
+  for (let i = 0; i < totalChunks; i++) {
+    const chunk = list.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    try {
+      const response = await fetch('/api/content/services/bulk', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'same-origin',
+        body: JSON.stringify({ services: chunk }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        adminBearerToken = '';
+        handleSessionExpired();
+      }
+      if (!response.ok || result.status !== 'success') {
+        failedCount += chunk.length;
+        const chunkErrors = Array.isArray(result.errors) && result.errors.length > 0
+          ? result.errors
+          : [result.message || `Batch ${i + 1} failed with status ${response.status}`];
+        errors.push(...chunkErrors);
+      } else {
+        savedCount += result.savedCount ?? chunk.length;
+        if (result.storage) storage = result.storage;
+        if (result.warning) warning = result.warning;
+      }
+    } catch (error) {
+      failedCount += chunk.length;
+      errors.push(`Batch ${i + 1} network error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress({
+        processed: Math.min((i + 1) * CHUNK_SIZE, list.length),
+        total: list.length,
+        chunkIndex: i + 1,
+        totalChunks,
+      });
+    }
+  }
+
+  return {
+    success: failedCount === 0 && savedCount > 0,
+    savedCount,
+    failedCount,
+    storage,
+    warning,
+    errors,
+  };
 };
 
 export const deleteService = async (id) => {

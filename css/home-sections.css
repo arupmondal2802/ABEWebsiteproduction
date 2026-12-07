@@ -1,6 +1,6 @@
 
 
-header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;text-align:center}header::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6));z-index:1}
+header{width:100%;min-height:58vh;padding:72px 8%;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;text-align:center}header::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,rgba(1,3,80,.74),rgba(0,0,0,.68));z-index:1}
 
 .hero-image-picture {
     position: absolute;
@@ -14,20 +14,17 @@ header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items
     width: 100%;
     height: 100%;
     object-fit: cover;
-    /* Blur-up effect */
-    filter: blur(20px);
-    transform: scale(1.1);
-    transition: filter 0.5s ease-out, transform 0.5s ease-out;
-}
-.hero-image-picture.loaded .hero-image {
-    filter: blur(0);
-    transform: scale(1);
+    display: block;
 }
 
-.header-container{display:flex;justify-content:center;align-items:center;height:100%;position:relative;z-index:2}.header-left{max-width:750px;position:relative}.header-left h1{font-size:clamp(2.5rem,5vw,4rem);line-height:1.2;color:var(--text-inverted);font-weight:700;text-shadow:2px 2px 8px rgba(0,0,0,.5);animation:H1Ani 1s ease forwards;opacity:0;animation-delay:1s}.header-left h3{font-size:clamp(1.5rem,4vw,2.25rem);font-weight:500;color:var(--text-inverted);opacity:.95;text-shadow:1px 1px 6px rgba(0,0,0,.4);margin-top:1rem;animation:H1Ani 1s ease forwards;opacity:0;animation-delay:.8s}.header-left p{margin:25px auto 40px;line-height:1.7;font-size:clamp(1rem,2.5vw,1.125rem);max-width:600px;color:var(--text-inverted);opacity:.9;animation:H1Ani 1s ease forwards;opacity:0;animation-delay:.6s}.header-left .btn{margin:0 auto;background-color:var(--brand-accent);border-color:var(--brand-accent);color:var(--brand-accent-text)}.header-left .btn:hover{background-color:transparent;border-color:var(--brand-accent);color:var(--brand-accent)}
+.header-container{display:flex;justify-content:center;align-items:center;height:100%;position:relative;z-index:2}.header-left{max-width:750px;position:relative}.header-left h1{font-size:clamp(2.25rem,4.5vw,3.75rem);line-height:1.2;color:var(--text-inverted);font-weight:700;text-shadow:2px 2px 8px rgba(0,0,0,.5);text-wrap:balance}.header-left h3{font-size:clamp(1.35rem,3.5vw,2rem);font-weight:500;color:var(--text-inverted);opacity:.95;text-shadow:1px 1px 6px rgba(0,0,0,.4);margin-top:.85rem}.header-left p{margin:20px auto 32px;line-height:1.7;font-size:clamp(1rem,2.5vw,1.125rem);max-width:600px;color:var(--text-inverted);opacity:.92}.header-left .btn{margin:0 auto;background-color:var(--brand-accent);border-color:var(--brand-accent);color:var(--brand-accent-text);opacity:1;animation:none}.header-left .btn:hover{background-color:transparent;border-color:var(--brand-accent);color:var(--brand-accent)}
 
 .services-section {
-    padding: 60px 5%;
+    padding: 108px 5% 44px;
+    min-height: calc(100vh - 10px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     background: var(--bg-primary, #f7f9fc);
 }
 
@@ -40,7 +37,7 @@ header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items
 }
 
 .services-header-text h2 {
-    font-size: 26px;
+    font-size: 28px;
     font-weight: 700;
     color: var(--text-primary, #0f172a);
     margin: 0;
@@ -73,7 +70,7 @@ header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items
 .services-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
+    gap: 20px;
     width: 100%;
 }
 
@@ -83,17 +80,19 @@ header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items
         gap: 12px;
     }
     .services-section {
-        padding: 40px 4%;
+        min-height: auto;
+        display: block;
+        padding: 102px 4% 40px;
     }
 }
 
 @media (max-width: 768px) {
-    #home-content > header,
     header {
-        display: none !important;
+        min-height: 360px;
+        padding: 56px 6%;
     }
     .services-section {
-        padding-top: 85px !important;
+        padding-top: 92px;
     }
 }
 
@@ -102,8 +101,12 @@ header{width:100%;min-height:90vh;padding:150px 9% 50px;display:flex;align-items
         grid-template-columns: repeat(3, 1fr);
         gap: 10px;
     }
+    header {
+        min-height: 320px;
+        padding: 48px 5%;
+    }
     .services-section {
-        padding-top: 80px !important;
+        padding-top: 84px;
     }
     .services-header-text h2 {
         font-size: 22px;

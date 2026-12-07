@@ -1,22 +1,40 @@
-import { renderPaginatedServiceList, createSkeletonCardHTML } from './servicePages.js';
+import { renderPaginatedServiceList, createSkeletonCardHTML, sortByPriceAscending } from './servicePages.js';
 import { createServiceGridCardToString, createServiceGridCard } from '../components/serviceCard.js';
 import * as state from '../state.js';
 import * as api from '../api.js';
 import { updatePageMetadata } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
+import {
+    CATEGORY_FAQS,
+    getRouteSeoConfig,
+    renderBreadcrumbsHtml,
+    renderFaqSectionHtml,
+} from '../lib/seo.js';
+
+const SERVICING_BREADCRUMBS = [
+    { name: 'Home', path: '/' },
+    { name: 'Services', path: '/services' },
+    { name: 'Car Servicing & Repair', path: '/services/servicing' },
+];
 
 // --- START: Server-Side String Rendering ---
 export const renderServicingPageToString = (data) => {
     const { services } = data;
     const servicesHtml = services.length > 0
-        ? services.map(service => createServiceGridCardToString(service)).join('')
-        : ''; // Render empty on server to allow client-side skeletons
+        ? sortByPriceAscending(services).map(service => createServiceGridCardToString(service)).join('')
+        : '';
 
     return `
-        <h1>Servicing</h1>
+        ${renderBreadcrumbsHtml(SERVICING_BREADCRUMBS)}
+        <h1>Doorstep Car Servicing &amp; Repair in Krishnanagar &amp; Nadia</h1>
         <div class="service-packages-grid">
             ${servicesHtml}
         </div>
+        ${renderFaqSectionHtml(
+            'Doorstep Car Servicing, Intervals & Support FAQs',
+            CATEGORY_FAQS.servicing,
+            'Common questions about periodic car service intervals, genuine oils & OEM filters, and doorstep mechanic support across Krishnanagar & Nadia.'
+        )}
     `;
 };
 // --- END: Server-Side String Rendering ---
@@ -24,20 +42,23 @@ export const renderServicingPageToString = (data) => {
 
 // --- START: Client-Side Initialization & Interactivity ---
 export const initializeServicingPage = async () => {
-    updatePageMetadata(
-        'Doorstep Car Servicing | A Big Engine',
-        'Get professional, reliable car servicing delivered right to your doorstep in Krishnanagar. Fast, convenient, and hassle-free.'
-    );
+    const seo = getRouteSeoConfig('/services/servicing', window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
 
     const pageContainer = document.getElementById('servicing-content');
     if (!pageContainer) return;
 
-    // Always show skeletons on initialization before fetching data
     pageContainer.innerHTML = `
-        <h1>Servicing</h1>
+        ${renderBreadcrumbsHtml(SERVICING_BREADCRUMBS)}
+        <h1>Doorstep Car Servicing &amp; Repair in Krishnanagar &amp; Nadia</h1>
         <div class="service-packages-grid">
-            ${Array(6).fill(createSkeletonCardHTML()).join('')}
+            ${Array(3).fill(createSkeletonCardHTML()).join('')}
         </div>
+        ${renderFaqSectionHtml(
+            'Doorstep Car Servicing, Intervals & Support FAQs',
+            CATEGORY_FAQS.servicing,
+            'Common questions about periodic car service intervals, genuine oils & OEM filters, and doorstep mechanic support across Krishnanagar & Nadia.'
+        )}
     `;
 
     const listContainer = pageContainer.querySelector('.service-packages-grid');
@@ -48,7 +69,6 @@ export const initializeServicingPage = async () => {
         try {
             const newServices = await api.fetchServicesByCategory(category);
             state.setServices(newServices);
-            // Retrieve processed services (with slugs) from state to ensure correct links
             servicingServices = state.services.filter(s => s.segment?.trim().toLowerCase() === category.toLowerCase());
         } catch (err) {
             console.error(`Failed to fetch ${category} services:`, err);
@@ -62,9 +82,9 @@ export const initializeServicingPage = async () => {
     renderPaginatedServiceList(
         'servicing-content',
         '.service-packages-grid',
-        servicingServices,
+        sortByPriceAscending(servicingServices),
         createServiceGridCard,
         'servicing',
-        'No servicing packages are available at the moment.'
+        'No car servicing & repair packages are available at the moment.'
     );
 };

@@ -4,6 +4,7 @@ import {
   getAdminPasswordHash,
   setAdminPasswordHash,
   issueAdminSessionCookie,
+  issueAdminSessionToken,
   clearAdminSessionCookie,
   requireAdminSession,
 } from '../auth.js';
@@ -19,7 +20,7 @@ export async function handleAdminAuthRoute(request, env, url) {
   if (path === 'me' && request.method === 'GET') {
     const { error } = await requireAdminSession(request, env);
     if (error) return error;
-    return json({ status: 'success' });
+    return json({ status: 'success', authenticated: true, storage: env?.DATABASE_URL ? 'neon' : 'unconfigured' });
   }
 
   if (path === 'login' && request.method === 'POST') {
@@ -29,8 +30,9 @@ export async function handleAdminAuthRoute(request, env, url) {
     if (!password || !storedHash || !(await verifyAdminPassword(password, storedHash))) {
       return json({ status: 'error', message: 'Incorrect password.' }, 401);
     }
+    const token = await issueAdminSessionToken(env);
     const cookie = await issueAdminSessionCookie(env);
-    return json({ status: 'success' }, 200, { 'Set-Cookie': cookie });
+    return json({ status: 'success', token, storage: env?.DATABASE_URL ? 'neon' : 'unconfigured' }, 200, { 'Set-Cookie': cookie });
   }
 
   if (path === 'logout' && request.method === 'POST') {

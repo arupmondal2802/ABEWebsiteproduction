@@ -19,7 +19,10 @@ export const jsonError = (message, status = 401) =>
 
 export const requireAdminSession = async (request, env) => {
   const cookies = parseCookies(request);
-  const payload = await verifySession(cookies[ADMIN_COOKIE], env.SESSION_SECRET);
+  const authHeader = request.headers.get('Authorization') || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = bearerToken || cookies[ADMIN_COOKIE];
+  const payload = await verifySession(token, env.SESSION_SECRET);
   if (!payload || payload.role !== 'admin') return { error: jsonError('Admin session required.') };
   return { payload };
 };
@@ -31,8 +34,11 @@ export const requireCustomerSession = async (request, env) => {
   return { payload };
 };
 
+export const issueAdminSessionToken = async (env) =>
+  signSession({ role: 'admin', exp: Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000 }, env.SESSION_SECRET);
+
 export const issueAdminSessionCookie = async (env) => {
-  const token = await signSession({ role: 'admin', exp: Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000 }, env.SESSION_SECRET);
+  const token = await issueAdminSessionToken(env);
   return buildSetCookie(ADMIN_COOKIE, token, { maxAgeSeconds: ADMIN_SESSION_TTL_SECONDS });
 };
 

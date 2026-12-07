@@ -1,4 +1,4 @@
-import*as api from'./api.js';import*as state from'./state.js';import{handleNavigation,navigate}from'./router.js';import{showNotification,updateUserLocation,updateCartCountBadge}from'./lib/utils.js';import{checkServiceAvailability}from'./lib/hubs.js';import{debounce,setButtonLoadingState,slugify,initScrollAnimations}from'./dom-helpers.js';import * as analytics from './analytics.js';import { initGlobalErrorHandler, displayFallbackUI } from './lib/errorHandler.js';
+import*as api from'./api.js';import*as state from'./state.js';import{handleNavigation,navigate}from'./router.js';import{showNotification,updateUserLocation,updateCartCountBadge,isServicePriceHidden}from'./lib/utils.js';import{checkServiceAvailability}from'./lib/hubs.js';import{debounce,setButtonLoadingState,slugify,initScrollAnimations}from'./dom-helpers.js';import * as analytics from './analytics.js';import { initGlobalErrorHandler, displayFallbackUI } from './lib/errorHandler.js';
 import { initializeDelayedScripts } from './lib/thirdPartyScripts.js';
 import './components/modals/locationPickerModal.js';
 
@@ -57,7 +57,7 @@ if(target.closest('[data-action="confirm-car-selection"]')){const{handleCarSelec
 if(target.closest('[data-action="change-car-selection"]')){const{handleCarSelectionChange}=await import('./components/modals/carSelectorModal.js');handleCarSelectionChange();}}
 async function handleAuthAndProfile(target,e){const profileBtn=target.closest('#profile-action-btn')||target.closest('#mobile-profile-btn');if(profileBtn){const{openProfileModal}=await import('./components/modals/profileModal.js');openProfileModal();return;}
 if(target.closest('#auth-modal')){
-    if(target.closest('#auth-modal-close-btn')||target.closest('#auth-success-continue-btn')){document.getElementById('auth-modal')?.classList.add('hidden');}
+    if(target.closest('#auth-modal-close-btn')||target.closest('#auth-success-continue-btn')){document.getElementById('auth-modal')?.classList.add('hidden');if(target.closest('#auth-success-continue-btn')&&state.isLoggedIn){handleNavigation();}}
     if(target.closest('#auth-continue-btn')){const{handleAuthContinue}=await import('./components/modals/authModal.js');await handleAuthContinue(e);}
     if(target.closest('#auth-verify-btn')){const{handleVerifyOtp}=await import('./components/modals/authModal.js');await handleVerifyOtp(e);}
     if(target.closest('#auth-resend-otp-btn')){const{handleResendOtp}=await import('./components/modals/authModal.js');await handleResendOtp();}
@@ -76,10 +76,13 @@ if(target.closest('.profile-menu-item[data-action="about"]')){profileModal.close
 if(target.closest('#profile-dashboard-logout-btn')){await api.customerLogout();state.setLoggedIn(false,null);profileModal.closeProfileModal();showNotification("You have been logged out.","success");await navigate('/home');}}
 const comingSoonProfileItem=target.closest('.profile-menu-item[data-action="wallet"], .profile-menu-item[data-action="wishlist"], .profile-menu-item[data-action="help"]');if(comingSoonProfileItem){showNotification("This feature is coming soon!","info");return;}}
 async function handleCartAndServices(target){const onDetailPage=target.closest('#service-detail-page-content');let addons=[];if(onDetailPage){const serviceDetailModule=await import('./pages/serviceDetail.js');addons=serviceDetailModule.getSelectedAddons();}
+const getPricesBtn=target.closest('.get-prices-btn');if(getPricesBtn){const serviceId=getPricesBtn.dataset.id;const service=state.services.find(s=>s.id===serviceId)||null;const{openGetPricesModal}=await import('./components/modals/getPricesModal.js');await openGetPricesModal(service);return;}
 const addToCartBtn=target.closest('.add-to-cart-btn');if(addToCartBtn){const serviceId=addToCartBtn.dataset.id;const service=state.services.find(s=>s.id===serviceId);if(!service)return;
+if(isServicePriceHidden(service)){const{openGetPricesModal}=await import('./components/modals/getPricesModal.js');await openGetPricesModal(service);return;}
 const { addToCart } = await import('./pages/cart.js');
 const serviceSegment=service.segment?.trim().toLowerCase();if(serviceSegment==="car wash"||serviceSegment==="car care"){const isBookSlot=addToCartBtn.textContent.toLowerCase()==='book slot';if(isBookSlot){const{openBookingModal}=await import('./components/modals/bookingModal.js');openBookingModal(serviceId,false,addons);}else{if(addToCart(serviceId,null,addons)){analytics.trackAddToCart(service,1,addons);}}}else{if(addToCart(serviceId,null,addons)){analytics.trackAddToCart(service,1,addons);}}}
 const buyNowBtn=target.closest('.buy-now-btn');if(buyNowBtn){const serviceId=buyNowBtn.dataset.id;const service=state.services.find(s=>s.id===serviceId);if(!service)return;
+if(isServicePriceHidden(service)){const{openGetPricesModal}=await import('./components/modals/getPricesModal.js');await openGetPricesModal(service);return;}
 const { addToCart } = await import('./pages/cart.js');
 const serviceSegment=service.segment?.trim().toLowerCase();if(serviceSegment==="car wash"||serviceSegment==="car care"){const{openBookingModal}=await import('./components/modals/bookingModal.js');openBookingModal(serviceId,true,addons);}else{if(addToCart(serviceId,null,addons)){analytics.trackAddToCart(service,1,addons);await navigate('/my-order');}}}
 if(target.closest('#cart-icon-container')){await navigate('/my-order');}}

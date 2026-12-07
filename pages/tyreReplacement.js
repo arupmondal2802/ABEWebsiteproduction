@@ -5,6 +5,18 @@ import { setAsyncImage } from '../dom-helpers.js';
 import { updatePageMetadata } from '../lib/utils.js';
 import * as api from '../api.js';
 import * as analytics from '../analytics.js';
+import {
+    CATEGORY_FAQS,
+    getRouteSeoConfig,
+    renderBreadcrumbsHtml,
+    renderFaqSectionHtml,
+} from '../lib/seo.js';
+
+const TYRE_BREADCRUMBS = [
+    { name: 'Home', path: '/' },
+    { name: 'Services', path: '/services' },
+    { name: 'Tyre Replacement', path: '/services/tyre-replacement' },
+];
 
 // --- Banner Carousel State ---
 const bannerIntervals = new Map();
@@ -18,7 +30,8 @@ export const renderTyreReplacementPageToString = (data) => {
         : ''; // Start empty for client-side skeletons
 
     return `
-        <h1>Tyre Replacement</h1>
+        ${renderBreadcrumbsHtml(TYRE_BREADCRUMBS)}
+        <h1>Doorstep Car Tyre Replacement &amp; Fitting in Krishnanagar &amp; Nadia</h1>
         <div class="select-car-prompt">
             <i class="fas fa-car-side"></i>
             <h3>Please select your car first</h3>
@@ -29,6 +42,11 @@ export const renderTyreReplacementPageToString = (data) => {
         <div class="service-packages-grid" id="tyre-services-grid">
             ${servicesHtml}
         </div>
+        ${renderFaqSectionHtml(
+            'Tyre Replacement, Pressure (PSI) & Doorstep Support FAQs',
+            CATEGORY_FAQS['tyre-replacement'],
+            'Common questions about recommended car tyre pressure (PSI), OEM size matching, tread life, and doorstep tyre fitting across Krishnanagar & Nadia.'
+        )}
     `;
 };
 // --- END: Server-Side String Rendering ---
@@ -160,14 +178,17 @@ const renderTyreFilterBar = (allTyreServices) => {
 };
 
 export const initializeTyreReplacementPage = async () => {
-    updatePageMetadata(
-        'Tyre Replacement & Alignment | A Big Engine',
-        'Find the perfect tyres for your car. We offer doorstep tyre replacement, fitting, and wheel alignment services in Krishnanagar.'
-    );
+    const seo = getRouteSeoConfig('/services/tyre-replacement', window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
     const pageContainer = document.getElementById('tyre-replacement-content');
     if (!pageContainer) return;
 
     const carIsSelected = !!(state.userDetails?.selectedVariant || state.guestSelectedCar?.selectedVariant);
+    const faqHtml = renderFaqSectionHtml(
+        'Tyre Replacement, Pressure (PSI) & Doorstep Support FAQs',
+        CATEGORY_FAQS['tyre-replacement'],
+        'Common questions about recommended car tyre pressure (PSI), OEM size matching, tread life, and doorstep tyre fitting across Krishnanagar & Nadia.'
+    );
 
     const bannerHtml = `<section class="page-banner-section hidden" id="tyre-replacement-banner-section">
         <div class="container">
@@ -180,14 +201,16 @@ export const initializeTyreReplacementPage = async () => {
 
     if (!carIsSelected) {
         pageContainer.innerHTML = `
+                ${renderBreadcrumbsHtml(TYRE_BREADCRUMBS)}
                 ${bannerHtml}
-                <h1>Tyre Replacement</h1>
+                <h1>Doorstep Car Tyre Replacement &amp; Fitting in Krishnanagar &amp; Nadia</h1>
                 <div class="select-car-prompt">
                     <i class="fas fa-car-side"></i>
                     <h3>Please select your car first</h3>
                     <p>This will help us show you the correct tyre sizes for your vehicle.</p>
                     <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
                 </div>
+                ${faqHtml}
             `;
     } else {
         const selectedCar = state.userDetails?.selectedVariant ? state.userDetails : state.guestSelectedCar;
@@ -201,10 +224,10 @@ export const initializeTyreReplacementPage = async () => {
             }
         }
         
-        // Always render the structure with skeletons first for a fluid experience
         pageContainer.innerHTML = `
+            ${renderBreadcrumbsHtml(TYRE_BREADCRUMBS)}
             ${bannerHtml}
-            <h1>Tyre Replacement</h1>
+            <h1>Doorstep Car Tyre Replacement &amp; Fitting in Krishnanagar &amp; Nadia</h1>
             <div class="current-vehicle-bar">
                 <div class="current-vehicle-info">
                     ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle"></i>'}
@@ -216,6 +239,7 @@ export const initializeTyreReplacementPage = async () => {
             <div class="service-packages-grid" id="tyre-services-grid">
                 ${Array(6).fill(createSkeletonCardHTML()).join('')}
             </div>
+            ${faqHtml}
         `;
 
         const container = pageContainer.querySelector('#tyre-services-grid');

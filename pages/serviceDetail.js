@@ -3,8 +3,12 @@ import { setAsyncImage, slugify, slugToTitle } from '../dom-helpers.js';
 import { createStarRatingDisplay, renderReviewsList, processStepsMap } from '../components/serviceCard.js';
 import * as api from '../api.js';
 import { addToCart } from './cart.js';
-import { calculateServicePrice, showNotification, updatePageMetadata } from '../lib/utils.js';
+import { calculateServicePrice, showNotification, updatePageMetadata, isServicePriceHidden, escapeHtml, isOurProductsService } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
+import { buildServiceDetailSeo, renderBreadcrumbsHtml } from '../lib/seo.js';
+
+const WISHLIST_KEY = 'wishlist';
+let shareFeedbackTimer = null;
 
 let currentService = null;
 let selectedAddons = [];
@@ -13,6 +17,9 @@ export const getSelectedAddons = () => selectedAddons;
 
 // --- START: Server-Side String Rendering ---
 const createPriceDisplayString = (service) => {
+    if (isServicePriceHidden(service)) {
+        return { html: '<div class="price-container service-price-locked"><span class="locked-price-label"><i class="fas fa-lock" aria-hidden="true"></i> Verify mobile to view price</span></div>' };
+    }
     const { price, isStartingPrice } = calculateServicePrice(service);
     const mrp = service.mrp;
 
@@ -44,7 +51,7 @@ const createPriceDisplayString = (service) => {
 };
 
 
-export const renderServiceDetailPageToString = (service) => {
+export const renderServiceDetailPageToString = (service, reviewsOverride = null) => {
     // Used for SSR content generation
     currentService = service;
     
@@ -58,8 +65,17 @@ export const renderServiceDetailPageToString = (service) => {
     const mediaUrls = (potentialUrls || []).filter(url => url && typeof url === 'string' && url.trim());
     
     const description = service.description || service.tagline || 'Premium car service from A Big Engine.';
-    const reviews = state.reviews.filter(r => r.serviceId === service.id);
+    const reviews = Array.isArray(reviewsOverride) ? reviewsOverride : state.reviews.filter(r => r.serviceId === service.id);
     const avgRating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0;
+    
+    const segSlug = slugify(service.segment || 'services');
+    const categoryName = segSlug === 'denting-painting' ? 'Denting & Painting' : slugToTitle(segSlug);
+    const breadcrumbsHtml = renderBreadcrumbsHtml([
+        { name: 'Home', path: '/' },
+        { name: 'Services', path: '/services' },
+        { name: categoryName, path: `/services/${segSlug}` },
+        { name: service.title, path: `/services/${segSlug}/${service.slug || slugify(service.title)}` },
+    ]);
     
     const serviceSegment = service.segment?.toLowerCase();
     const specs = service.specifications ? Object.entries(service.specifications) : [];
@@ -78,7 +94,12 @@ export const renderServiceDetailPageToString = (service) => {
     `;
 
     const isBookable = serviceSegment === 'car wash' || serviceSegment === 'car care';
-    const actionsHtml = isBookable ? `
+    const priceHidden = isServicePriceHidden(service);
+    const actionsHtml = priceHidden ? `
+        <div class="product-actions">
+            <button type="button" class="buy-now-btn get-prices-btn" data-id="${service.id}">Get Prices</button>
+        </div>
+    ` : (isBookable ? `
         <div class="product-actions">
             <button class="add-to-cart-btn" data-id="${service.id}">Book Slot</button>
             <button class="buy-now-btn" data-id="${service.id}">Book Now</button>
@@ -88,7 +109,7 @@ export const renderServiceDetailPageToString = (service) => {
             <button class="add-to-cart-btn" data-id="${service.id}">Add to Cart</button>
             <button class="buy-now-btn" data-id="${service.id}">Buy Now</button>
         </div>
-    `;
+    `);
 
     const priceBoxHtml = `
         ${availabilityCheckerHtml}
@@ -99,6 +120,9 @@ export const renderServiceDetailPageToString = (service) => {
     `;
 
     return `
+        <div class="service-detail-breadcrumbs-wrap">
+            ${breadcrumbsHtml}
+        </div>
         <div class="service-detail-page-layout">
             <div class="service-detail-gallery">
                 <div class="service-detail-main-image">
@@ -125,8 +149,8 @@ export const renderServiceDetailPageToString = (service) => {
                  <div class="service-detail-header">
                     <h1>${service.title}</h1>
                     <div class="actions">
-                        <button class="action-btn-icon" aria-label="Add to wishlist"><i class="far fa-heart"></i></button>
-                        <button id="share-service-btn" class="action-btn-icon" aria-label="Share"><i class="fas fa-share-alt"></i></button>
+                        <button type="button" class="action-btn-icon wishlist-detail-btn" data-id="${escapeHtml(service.id)}" aria-label="Add to wishlist" aria-pressed="false" title="Add to wishlist"><i class="far fa-heart" aria-hidden="true"></i></button>
+                        <button type="button" id="share-service-btn" class="share-service-btn" data-share-service data-share-title="${escapeHtml(service.title)}" data-share-kind="${isOurProductsService(service) ? 'product' : 'service'}" aria-label="Share this ${isOurProductsService(service) ? 'product' : 'service'} with friends"><i class="fas fa-share-alt" aria-hidden="true"></i><span>Share</span></button>
                     </div>
                 </div>
                 ${createStarRatingDisplay(avgRating, reviews.length, 'full')}
@@ -216,6 +240,12 @@ const updatePriceDisplay = () => {
     const priceBox = document.querySelector('.service-detail-price-box');
     if (!priceBox || !currentService) return;
 
+    if (isServicePriceHidden(currentService)) {
+        const carPriceInfo = document.getElementById('car-price-info');
+        if (carPriceInfo) carPriceInfo.classList.add('hidden');
+        return;
+    }
+
     const { total, isStarting, base } = calculateDisplayPrice();
     const mrp = currentService.mrp ? parseFloat(String(currentService.mrp).replace(/[^\d.]/g, '')) : 0;
     
@@ -255,6 +285,10 @@ const renderAddons = () => {
     if (!addonsContainer) return;
 
     const service = currentService;
+    if (isServicePriceHidden(service)) {
+        addonsContainer.innerHTML = '';
+        return;
+    }
     const serviceSegment = service.segment?.toLowerCase();
     const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
     const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
@@ -305,29 +339,142 @@ const renderAddons = () => {
     }
 };
 
-const handleShare = async () => {
-    if (!currentService) return;
-    const shareData = {
-        title: `${currentService.title} | A Big Engine`,
-        text: `Check out this service: ${currentService.title} from A Big Engine!`,
-        url: window.location.href
-    };
+const setShareButtonFeedback = (buttonEl, labelText) => {
+    if (!buttonEl) return;
+    if (shareFeedbackTimer) {
+        clearTimeout(shareFeedbackTimer);
+        shareFeedbackTimer = null;
+    }
 
-    if (navigator.share) {
+    const icon = buttonEl.querySelector('i');
+    const textSpan = buttonEl.querySelector('span');
+    if (icon) icon.className = 'fas fa-check';
+    if (textSpan) textSpan.textContent = labelText;
+    buttonEl.classList.add('is-copied');
+
+    shareFeedbackTimer = setTimeout(() => {
+        if (icon) icon.className = 'fas fa-share-alt';
+        if (textSpan) textSpan.textContent = 'Share';
+        buttonEl.classList.remove('is-copied');
+        shareFeedbackTimer = null;
+    }, 2200);
+};
+
+const copyShareLink = async (url) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         try {
-            await navigator.share(shareData);
-        } catch (err) {
-            console.error("Share failed:", err);
-        }
-    } else {
-        try {
-            await navigator.clipboard.writeText(window.location.href);
-            showNotification('Link copied to clipboard!', 'success');
-        } catch (err) {
-            console.error("Failed to copy link:", err);
-            showNotification('Failed to copy link.', 'error');
+            await navigator.clipboard.writeText(url);
+            return true;
+        } catch {
+            // Fall through to execCommand fallback for restricted iframe / HTTP contexts
         }
     }
+
+    if (typeof document === 'undefined' || !document.body) return false;
+
+    const textarea = document.createElement('textarea');
+    textarea.value = url;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '0';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+
+    try {
+        textarea.focus({ preventScroll: true });
+        textarea.select();
+        textarea.setSelectionRange(0, url.length);
+        return document.execCommand('copy');
+    } catch {
+        return false;
+    } finally {
+        textarea.remove();
+    }
+};
+
+const handleShare = async (buttonEl = document.getElementById('share-service-btn')) => {
+    const title = currentService?.title
+        || buttonEl?.dataset?.shareTitle
+        || document.querySelector('.service-detail-header h1')?.textContent?.trim()
+        || document.title;
+    const isProduct = currentService
+        ? isOurProductsService(currentService)
+        : buttonEl?.dataset?.shareKind === 'product';
+    const shareUrl = `${window.location.origin}${window.location.pathname}`;
+    const tagline = currentService?.tagline ? ` — ${currentService.tagline}` : '';
+    const shareText = isProduct
+        ? `Check out ${title} on A Big Engine!${tagline}`
+        : `Check out ${title} doorstep service from A Big Engine!${tagline}`;
+
+    const shareData = {
+        title: `${title} | A Big Engine`,
+        text: shareText,
+        url: shareUrl
+    };
+
+    const canUseWebShare = typeof navigator !== 'undefined'
+        && typeof navigator.share === 'function'
+        && (typeof navigator.canShare !== 'function' || navigator.canShare(shareData));
+
+    if (canUseWebShare) {
+        try {
+            await navigator.share(shareData);
+            analytics.trackShare(currentService, 'web_share');
+            setShareButtonFeedback(buttonEl, 'Shared!');
+            return;
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                return;
+            }
+            // Non-abort failures (e.g., iframe Permissions-Policy NotAllowedError): fall back cleanly to clipboard copy
+        }
+    }
+
+    const copied = await copyShareLink(shareUrl);
+    if (copied) {
+        analytics.trackShare(currentService, 'clipboard');
+        setShareButtonFeedback(buttonEl, 'Copied!');
+        showNotification('Link copied to clipboard! Share it with friends.', 'success');
+    } else {
+        showNotification('Could not copy automatically. Please copy the URL from your browser.', 'error');
+    }
+};
+
+const getWishlistIds = () => {
+    try {
+        const raw = localStorage.getItem(WISHLIST_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
+
+const syncDetailWishlistButton = (btn, serviceId) => {
+    if (!btn || !serviceId) return;
+    const isWishlisted = getWishlistIds().includes(serviceId);
+    btn.classList.toggle('is-wishlisted', isWishlisted);
+    btn.setAttribute('aria-pressed', String(isWishlisted));
+    btn.setAttribute('aria-label', isWishlisted ? 'Remove from wishlist' : 'Add to wishlist');
+    btn.setAttribute('title', isWishlisted ? 'Remove from wishlist' : 'Add to wishlist');
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = isWishlisted ? 'fas fa-heart' : 'far fa-heart';
+};
+
+const toggleDetailWishlist = (btn, serviceId) => {
+    if (!serviceId) return;
+    const list = getWishlistIds();
+    const idx = list.indexOf(serviceId);
+    if (idx === -1) list.push(serviceId);
+    else list.splice(idx, 1);
+    try {
+        localStorage.setItem(WISHLIST_KEY, JSON.stringify(list));
+    } catch {
+        // Ignore storage errors in private browsing
+    }
+    syncDetailWishlistButton(btn, serviceId);
+    showNotification(idx === -1 ? 'Added to your wishlist.' : 'Removed from your wishlist.', 'info');
 };
 
 const attachServiceDetailListeners = () => {
@@ -396,7 +543,15 @@ const attachServiceDetailListeners = () => {
         }
     });
 
-    document.getElementById('share-service-btn')?.addEventListener('click', handleShare);
+    const shareBtn = document.getElementById('share-service-btn');
+    shareBtn?.addEventListener('click', () => handleShare(shareBtn));
+
+    const wishlistBtn = container.querySelector('.wishlist-detail-btn');
+    if (wishlistBtn) {
+        const targetId = currentService?.id || wishlistBtn.dataset.id;
+        syncDetailWishlistButton(wishlistBtn, targetId);
+        wishlistBtn.addEventListener('click', () => toggleDetailWishlist(wishlistBtn, targetId));
+    }
 
     // After all listeners are attached, trigger image loading for visible components
     container.querySelectorAll('.service-detail-thumb img').forEach(img => {
@@ -481,11 +636,9 @@ export const initializeServiceDetailPage = async (segmentSlug, serviceSlug) => {
         renderAddons();
         updatePriceDisplay();
         attachServiceDetailListeners();
-        updatePageMetadata(
-            `${service.title} | A Big Engine`,
-            service.description || `Book ${service.title} service at doorstep.`,
-            service.imageUrls?.[0]
-        );
+        const serviceReviews = state.reviews.filter(r => r.serviceId === service.id);
+        const seo = buildServiceDetailSeo(service, serviceReviews, window.location.origin);
+        updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
         analytics.trackViewItem(service);
         
     } else {

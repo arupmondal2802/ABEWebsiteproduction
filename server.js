@@ -11,12 +11,49 @@ import { renderCarCarePageToString } from './pages/carCare.js';
 import { renderTyreReplacementPageToString } from './pages/tyreReplacement.js';
 import { renderBatteryReplacementPageToString } from './pages/batteryReplacement.js';
 import { renderServicingPageToString } from './pages/servicing.js';
+import { renderDentingPaintingPageToString } from './pages/dentingPainting.js';
+import { renderSparePartsPageToString } from './pages/spareParts.js';
 import { renderServiceDetailPageToString } from './pages/serviceDetail.js';
 import { renderAllServicesPageToString } from './pages/allServices.js';
+import { renderAreaLandingPageToString } from './pages/areaLanding.js';
 import { slugToTitle, slugify } from './dom-helpers.js';
 import { MAIN_BACKEND_URL } from './config.js';
 import { normalizeBannersList } from './lib/bannerHelpers.js';
-import { HOMEPAGE_BANNERS } from './lib/productsCatalog.js';
+import { HOMEPAGE_BANNERS, OUR_PRODUCTS, PRODUCT_CATEGORIES } from './lib/productsCatalog.js';
+import { MAX_BULK_SERVICES_ROWS, normalizeBulkServicePayloadItem } from './lib/csvServices.js';
+import {
+    getConfiguredDatabaseUrl,
+    fetchAllServicesFromNeon,
+    fetchServicesBySegmentFromNeon,
+    fetchServiceByIdFromNeon,
+    upsertServicesInNeon,
+    deleteServiceInNeon,
+    fetchProductCategoriesFromNeon,
+    createAdminPasswordHash,
+    verifyAdminPassword,
+    getEffectiveAdminHash,
+    setAdminPasswordHashInNeon,
+    signAdminSessionToken,
+    verifyAdminSessionToken,
+    extractAdminTokenFromHeaders,
+    buildAdminSetCookieHeader,
+    buildAdminClearCookieHeader,
+    readPreviewStore,
+    writePreviewStore,
+    ALLOWED_ORDER_STATUSES,
+    fetchAllOrdersFromNeon,
+    insertOrdersInNeon,
+    updateOrderStatusInNeon,
+    readPreviewOrders,
+    writePreviewOrders,
+} from './lib/neonServicesDb.js';
+import {
+    SITE_URL,
+    SERVICE_AREAS,
+    PRIVATE_NOINDEX_PREFIXES,
+    getRouteSeoConfig,
+    buildServiceDetailSeo,
+} from './lib/seo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,7 +88,77 @@ app.use((req, res, next) => {
     next();
 });
 
+const NEON_API_URL = process.env.NEON_API_URL || 'https://abigengine.in';
+
+const clearServicesSsrCache = () => {
+    for (const key of ssrCache.keys()) {
+        if (key.startsWith('getAllServices-') || key.startsWith('getServicesByCategory-')) {
+            ssrCache.delete(key);
+        }
+    }
+};
+
+const mergePreviewStoreIntoList = async (list, filterCategory = null) => {
+    const { servicesMap, deletedIds } = await readPreviewStore();
+    const byId = new Map();
+    for (const item of (list || [])) {
+        if (!item?.id || deletedIds.has(item.id)) continue;
+        byId.set(item.id, item);
+    }
+    for (const [id, item] of servicesMap.entries()) {
+        if (deletedIds.has(id)) continue;
+        if (filterCategory && String(item.segment || '').trim().toLowerCase() !== String(filterCategory).trim().toLowerCase()) {
+            byId.delete(id);
+            continue;
+        }
+        byId.set(id, item);
+    }
+    return Array.from(byId.values());
+};
+
+const toExpressWireService = (s) => ({
+    id: s.id,
+    segment: s.segment || '',
+    productCategoryId: s.productCategoryId ?? null,
+    title: s.title || '',
+    description: s.description || '',
+    tagline: s.tagline || '',
+    estimatedTime: s.estimatedTime || '',
+    promoText: s.promoText || '',
+    price: s.price !== undefined && s.price !== null ? String(s.price) : null,
+    mrp: s.mrp ?? null,
+    sizePricing: s.sizePricing ?? null,
+    imageUrls: Array.isArray(s.imageUrls) ? s.imageUrls : [],
+    galleryUrls: Array.isArray(s.galleryUrls) ? s.galleryUrls : [],
+    features: Array.isArray(s.features) ? s.features : [],
+    includedFeatures: Array.isArray(s.includedFeatures) ? s.includedFeatures : [],
+    specifications: s.specifications || {},
+    addons: Array.isArray(s.addons) ? s.addons : [],
+    isAddon: !!s.isAddon,
+    comparisonTable: s.comparisonTable ?? null,
+    faqs: s.faqs ?? null,
+    tyreBrand: s.tyre_brand ?? s.tyreBrand ?? null,
+    tyreModel: s.tyre_model ?? s.tyreModel ?? null,
+    tyreWidth: s.tyre_width ?? s.tyreWidth ?? null,
+    tyreProfile: s.tyre_profile ?? s.tyreProfile ?? null,
+    tyreRadius: s.tyre_radius ?? s.tyreRadius ?? null,
+    tyreLoadIndex: s.tyre_loadIndex ?? s.tyreLoadIndex ?? null,
+    tyreSpeedRating: s.tyre_speedRating ?? s.tyreSpeedRating ?? null,
+});
+
 const fetchFromApi = async (action, params = {}) => {
+    const dbUrl = getConfiguredDatabaseUrl();
+    if (dbUrl) {
+        if (action === 'getAllServices') {
+            const services = await fetchAllServicesFromNeon(dbUrl);
+            return { status: 'success', services };
+        }
+        if (action === 'getServicesByCategory' && params.category) {
+            const services = await fetchServicesBySegmentFromNeon(dbUrl, params.category);
+            return { status: 'success', services };
+        }
+    }
+
     const cacheKey = `${action}-${JSON.stringify(params)}`;
     if (ssrCache.has(cacheKey)) {
         const cached = ssrCache.get(cacheKey);
@@ -61,6 +168,39 @@ const fetchFromApi = async (action, params = {}) => {
         }
     }
     console.log(`[SSR Cache] MISS for ${cacheKey}`);
+
+    let neonEndpoint = null;
+    if (action === 'getHomepageData') {
+        neonEndpoint = `${NEON_API_URL}/api/content/homepage`;
+    } else if (action === 'getAllServices') {
+        neonEndpoint = `${NEON_API_URL}/api/content/services`;
+    } else if (action === 'getServicesByCategory' && params.category) {
+        neonEndpoint = `${NEON_API_URL}/api/content/services?category=${encodeURIComponent(params.category)}`;
+    } else if (action === 'getCarData') {
+        neonEndpoint = `${NEON_API_URL}/api/content/car-data`;
+    } else if (action === 'getReviews') {
+        neonEndpoint = `${NEON_API_URL}/api/user-data/reviews`;
+    }
+
+    if (neonEndpoint) {
+        try {
+            const neonRes = await fetch(neonEndpoint);
+            if (neonRes.ok) {
+                const neonData = await neonRes.json();
+                if (neonData && neonData.status === 'success') {
+                    if (action === 'getAllServices') {
+                        neonData.services = await mergePreviewStoreIntoList(neonData.services || []);
+                    } else if (action === 'getServicesByCategory') {
+                        neonData.services = await mergePreviewStoreIntoList(neonData.services || [], params.category);
+                    }
+                    ssrCache.set(cacheKey, { timestamp: Date.now(), data: neonData });
+                    return neonData;
+                }
+            }
+        } catch (err) {
+            console.warn(`[SSR] Neon API fetch failed for ${action}, falling back:`, err.message);
+        }
+    }
 
     const url = new URL(MAIN_BACKEND_URL);
     url.searchParams.append('action', action);
@@ -75,7 +215,12 @@ const fetchFromApi = async (action, params = {}) => {
     if (data.status !== 'success') {
         throw new Error(data.message || `Failed to fetch data for action '${action}'.`);
     }
-    
+    if (action === 'getAllServices') {
+        data.services = await mergePreviewStoreIntoList(data.services || []);
+    } else if (action === 'getServicesByCategory') {
+        data.services = await mergePreviewStoreIntoList(data.services || [], params.category);
+    }
+
     ssrCache.set(cacheKey, { timestamp: Date.now(), data });
     return data;
 };
@@ -83,65 +228,93 @@ const fetchFromApi = async (action, params = {}) => {
 // Serve robots.txt
 app.get('/robots.txt', (req, res) => {
     res.type('text/plain');
-    res.send(`User-agent: *
-Allow: /
-Sitemap: https://abigengine.com/sitemap.xml
-`);
+    res.send([
+        'User-agent: *',
+        'Allow: /',
+        ...PRIVATE_NOINDEX_PREFIXES.map((prefix) => `Disallow: ${prefix}`),
+        `Sitemap: ${SITE_URL}/sitemap.xml`,
+        ''
+    ].join('\n'));
 });
 
 // Serve sitemap.xml
 app.get('/sitemap.xml', async (req, res) => {
+    const today = new Date().toISOString().split('T')[0];
+    const urlMap = new Map();
+    const addUrl = (routePath, priority = '0.8', changefreq = 'weekly', lastmod = today) => {
+        const clean = routePath === '/' ? '/' : `/${String(routePath).replace(/^\/+/, '')}`;
+        if (!urlMap.has(clean)) {
+            urlMap.set(clean, { loc: `${SITE_URL}${clean}`, priority, changefreq, lastmod });
+        }
+    };
+
+    addUrl('/', '1.0', 'daily', today);
+    addUrl('/services', '0.9', 'daily', today);
+    addUrl('/areas', '0.9', 'weekly', today);
+    addUrl('/about-us', '0.7', 'monthly', today);
+
+    [
+        '/services/car-wash',
+        '/services/car-care',
+        '/services/servicing',
+        '/services/denting-painting',
+        '/services/tyre-replacement',
+        '/services/battery-replacement',
+        '/services/our-products',
+    ].forEach((p) => addUrl(p, '0.9', 'weekly', today));
+
+    SERVICE_AREAS.forEach((area) => addUrl(`/areas/${area.slug}`, '0.9', 'weekly', today));
+
     try {
-        const { services } = await fetchFromApi('getAllServices');
-        
-        const baseUrl = 'https://abigengine.com';
-        const staticPages = [
-            '', '/home', '/services', '/about-us', '/services/car-wash',
-            '/services/car-care', '/services/tyre-replacement', '/services/battery-replacement',
-            '/services/servicing'
-        ];
-
-        const serviceUrls = services.map(service => {
-            const slug = slugify(service.segment);
-            return `/services/${slug}/${service.slug}`;
+        const { services = [] } = await fetchFromApi('getAllServices');
+        services.forEach((service) => {
+            if (!service?.segment || !service?.title) return;
+            const segSlug = slugify(service.segment);
+            const svcSlug = service.slug || slugify(service.title);
+            if (segSlug && svcSlug) addUrl(`/services/${segSlug}/${svcSlug}`, '0.8', 'weekly', today);
         });
+    } catch (error) {
+        console.warn('Sitemap services fetch failed, using static catalog:', error.message);
+        OUR_PRODUCTS.forEach((service) => {
+            const segSlug = slugify(service.segment);
+            const svcSlug = service.slug || slugify(service.title);
+            if (segSlug && svcSlug) addUrl(`/services/${segSlug}/${svcSlug}`, '0.8', 'weekly', today);
+        });
+    }
 
-        const allUrls = [...staticPages, ...serviceUrls];
-
-        const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-    ${allUrls.map(url => `
-    <url>
-        <loc>${baseUrl}${url}</loc>
-        <changefreq>weekly</changefreq>
-        <priority>${url === '' ? '1.0' : '0.8'}</priority>
-    </url>`).join('')}
+${Array.from(urlMap.values()).map((u) => `  <url>
+    <loc>${u.loc}</loc>
+    <lastmod>${u.lastmod}</lastmod>
+    <changefreq>${u.changefreq}</changefreq>
+    <priority>${u.priority}</priority>
+  </url>`).join('\n')}
 </urlset>`;
 
-        res.header('Content-Type', 'application/xml');
-        res.send(sitemap);
-    } catch (error) {
-        console.error('Sitemap Error:', error);
-        res.status(500).send('Error generating sitemap');
-    }
+    res.header('Content-Type', 'application/xml');
+    res.send(sitemap);
 });
 
 // SSR route for the homepage
 app.get('/', async (req, res) => {
     try {
         const homepageData = await fetchFromApi('getHomepageData');
-        // Normalize banners directly from the database or updated catalog
         const dbBanners = normalizeBannersList(homepageData.banners || []);
         homepageData.banners = (HOMEPAGE_BANNERS && HOMEPAGE_BANNERS.length > 0)
             ? HOMEPAGE_BANNERS
             : dbBanners;
+        const seo = getRouteSeoConfig('/', SITE_URL);
         const pageContent = renderHomePageToString(homepageData);
         const fullHtml = createPageTemplate({
-            title: 'A Big Engine | Doorstep Car Service in Krishnanagar',
-            description: 'Get premium doorstep car service in Krishnanagar with A Big Engine. We offer expert car washing, detailing, tyre replacement, battery installation, and wheel alignment at your home.',
+            title: seo.title,
+            description: seo.description,
             content: pageContent,
             initialState: homepageData,
-            canonicalUrl: 'https://abigengine.com/'
+            canonicalUrl: `${SITE_URL}/`,
+            imageUrl: seo.imageUrl,
+            structuredData: seo.structuredData,
+            robots: seo.robots,
         });
         res.send(fullHtml);
     } catch (error) {
@@ -150,17 +323,55 @@ app.get('/', async (req, res) => {
     }
 });
 
+// SSR route for About Us
+app.get('/about-us', (req, res) => {
+    const seo = getRouteSeoConfig('/about-us', SITE_URL);
+    const fullHtml = createPageTemplate({
+        title: seo.title,
+        description: seo.description,
+        content: '<div id="home-content" class="hidden"></div><div id="about-us-content"></div>',
+        canonicalUrl: `${SITE_URL}/about-us`,
+        imageUrl: seo.imageUrl,
+        structuredData: seo.structuredData,
+        robots: seo.robots,
+    });
+    res.send(fullHtml);
+});
+
+// SSR routes for Serviceable Areas
+app.get('/areas/:citySlug?', (req, res) => {
+    const citySlug = (req.params.citySlug || '').toLowerCase();
+    const matchedArea = SERVICE_AREAS.find((a) => a.slug === citySlug);
+    const routePath = matchedArea ? `/areas/${matchedArea.slug}` : '/areas';
+    const seo = getRouteSeoConfig(routePath, SITE_URL);
+    const areaHtml = renderAreaLandingPageToString(citySlug);
+    const fullHtml = createPageTemplate({
+        title: seo.title,
+        description: seo.description,
+        content: `<div id="home-content" class="hidden"></div><div id="areas-content" class="service-page-container">${areaHtml}</div>`,
+        canonicalUrl: `${SITE_URL}${seo.canonicalPath}`,
+        imageUrl: seo.imageUrl,
+        structuredData: seo.structuredData,
+        robots: seo.robots,
+    });
+    res.send(fullHtml);
+});
+
 // SSR route for All Services overview
 app.get('/services', async (req, res) => {
     try {
         const { services } = await fetchFromApi('getAllServices');
+        const seo = getRouteSeoConfig('/services', SITE_URL);
         const pageContent = `<div id="all-services-content" class="service-page-container">${renderAllServicesPageToString({ services })}</div>`;
         const fullHtml = createPageTemplate({
-            title: 'All Doorstep Car Services in Krishnanagar | A Big Engine',
-            description: 'Explore all professional doorstep car services from A Big Engine in Krishnanagar. Car washing, periodic maintenance, ceramic detailing, tyre replacement, and battery installation.',
+            title: seo.title,
+            description: seo.description,
             content: pageContent,
             initialState: { services },
-            canonicalUrl: 'https://abigengine.com/services'
+            canonicalUrl: `${SITE_URL}/services`,
+            imageUrl: seo.imageUrl,
+            structuredData: seo.structuredData,
+            robots: seo.robots,
         });
         res.send(fullHtml);
     } catch (error) {
@@ -170,30 +381,37 @@ app.get('/services', async (req, res) => {
 });
 
 // SSR route for all service pages
-app.get('/services/:categorySlug/:serviceSlug?', async (req, res, next) => {
-    if (['spare-parts', 'our-products'].includes(req.params.categorySlug)) {
-        return next();
-    }
+app.get('/services/:categorySlug/:serviceSlug?', async (req, res) => {
     try {
         const { categorySlug, serviceSlug } = req.params;
-        const categoryName = slugToTitle(categorySlug);
-        let pageContent = '', initialState = {}, title = '', description = '';
-        const canonicalUrl = `https://abigengine.com${req.path}`;
+        const categoryName = categorySlug === 'denting-painting' ? 'Denting & Painting' : slugToTitle(categorySlug);
+        let pageContent = '', initialState = {};
+        let seo = getRouteSeoConfig(req.originalUrl || req.path, SITE_URL);
+        let canonicalUrl = `${SITE_URL}${seo.canonicalPath}`;
 
-        if (serviceSlug) { 
-            const { services } = await fetchFromApi('getAllServices');
-            const service = services.find(s => slugify(s.segment) === categorySlug && s.slug === serviceSlug);
+        if (categorySlug === 'spare-parts' && !serviceSlug) {
+            pageContent = `<div id="home-content" class="hidden"></div><div id="spare-parts-content" class="service-page-container">${renderSparePartsPageToString()}</div>`;
+        } else if (serviceSlug) {
+            const [{ services = [] }, reviewsPayload] = await Promise.all([
+                fetchFromApi('getAllServices'),
+                fetchFromApi('getReviews').catch(() => ({ reviews: [] })),
+            ]);
+            const service = services.find((s) => slugify(s.segment) === categorySlug && (s.slug || slugify(s.title)) === serviceSlug);
             if (!service) return res.status(404).sendFile(path.resolve(__dirname, 'index.html'));
-            pageContent = renderServiceDetailPageToString(service);
-            initialState = { services: [service] };
-            title = `${service.title} | A Big Engine`;
-            description = service.description || service.tagline || `Details for ${service.title}.`;
+            const normalizedService = { ...service, slug: service.slug || slugify(service.title) };
+            const serviceReviews = (reviewsPayload.reviews || []).filter((r) => r.serviceId === normalizedService.id);
+            seo = buildServiceDetailSeo(normalizedService, serviceReviews, SITE_URL);
+            canonicalUrl = `${SITE_URL}${seo.canonicalPath}`;
+            pageContent = renderServiceDetailPageToString(normalizedService, serviceReviews);
+            initialState = { services: [normalizedService], reviews: serviceReviews };
+        } else if (categorySlug === 'our-products') {
+            const { services = OUR_PRODUCTS } = await fetchFromApi('getServicesByCategory', { category: 'Our Products' }).catch(() => ({ services: OUR_PRODUCTS }));
+            initialState = { services };
+            pageContent = `<div id="home-content" class="hidden"></div><div id="our-products-content" class="service-page-container"></div>`;
         } else {
             const { services } = await fetchFromApi('getServicesByCategory', { category: categoryName });
             const data = { services };
             initialState = { services };
-            title = `${categoryName} | A Big Engine`;
-            description = `Browse our ${categoryName} services.`;
 
             switch (categorySlug) {
                 case 'car-wash': pageContent = renderCarWashPageToString(data); break;
@@ -201,10 +419,20 @@ app.get('/services/:categorySlug/:serviceSlug?', async (req, res, next) => {
                 case 'tyre-replacement': pageContent = renderTyreReplacementPageToString(data); break;
                 case 'battery-replacement': pageContent = renderBatteryReplacementPageToString(data); break;
                 case 'servicing': pageContent = renderServicingPageToString(data); break;
+                case 'denting-painting': pageContent = renderDentingPaintingPageToString(data); break;
                 default: return res.status(404).sendFile(path.resolve(__dirname, 'index.html'));
             }
         }
-        const fullHtml = createPageTemplate({ title, description, content: pageContent, initialState, canonicalUrl });
+        const fullHtml = createPageTemplate({
+            title: seo.title,
+            description: seo.description,
+            content: pageContent,
+            initialState,
+            canonicalUrl,
+            imageUrl: seo.imageUrl,
+            structuredData: seo.structuredData,
+            robots: seo.robots,
+        });
         res.send(fullHtml);
     } catch (error) {
         console.error(`SSR Error (${req.path}):`, error);
@@ -212,8 +440,368 @@ app.get('/services/:categorySlug/:serviceSlug?', async (req, res, next) => {
     }
 });
 
-// ── Razorpay Payment API ─────────────────────────────────────────────────────
-app.use(express.json());
+// ── JSON API Middleware, Admin Auth, Services Neon DB & Razorpay ────────────
+app.use(express.json({ limit: '5mb' }));
+
+const isExpressSecure = (req) =>
+    req.secure || String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https';
+
+const requireExpressAdmin = (req, res, next) => {
+    const dbUrl = getConfiguredDatabaseUrl();
+    if (!dbUrl) return next();
+    const token = extractAdminTokenFromHeaders(req.headers);
+    if (!verifyAdminSessionToken(token)) {
+        return res.status(401).json({ status: 'error', message: 'Admin authentication required.' });
+    }
+    next();
+};
+
+app.get('/api/admin/me', async (req, res) => {
+    const dbUrl = getConfiguredDatabaseUrl();
+    if (!dbUrl) {
+        return res.json({ status: 'success', authenticated: true, storage: 'preview-cache', needsSetup: false });
+    }
+    const token = extractAdminTokenFromHeaders(req.headers);
+    if (verifyAdminSessionToken(token)) {
+        return res.json({ status: 'success', authenticated: true, storage: 'neon', needsSetup: false });
+    }
+    const storedHash = await getEffectiveAdminHash(dbUrl);
+    return res.status(401).json({
+        status: 'error',
+        authenticated: false,
+        storage: 'neon',
+        needsSetup: !storedHash,
+        message: storedHash ? 'Authentication required.' : 'Set an initial admin password.',
+    });
+});
+
+app.post('/api/admin/setup', async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (!dbUrl) return res.status(400).json({ status: 'error', message: 'Setup requires DATABASE_URL.' });
+        const existingHash = await getEffectiveAdminHash(dbUrl);
+        if (existingHash) return res.status(403).json({ status: 'error', message: 'Admin password is already configured.' });
+        const pw = String(req.body?.password || '');
+        if (pw.length < 8) return res.status(400).json({ status: 'error', message: 'Password must be at least 8 characters.' });
+        const newHash = await createAdminPasswordHash(pw);
+        await setAdminPasswordHashInNeon(dbUrl, newHash);
+        const token = signAdminSessionToken();
+        res.setHeader('Set-Cookie', buildAdminSetCookieHeader(token, isExpressSecure(req)));
+        res.json({ status: 'success', token, storage: 'neon' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/admin/login', async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (!dbUrl) return res.json({ status: 'success', storage: 'preview-cache' });
+        const pw = String(req.body?.password || '');
+        const storedHash = await getEffectiveAdminHash(dbUrl);
+        if (!pw || !storedHash || !(await verifyAdminPassword(pw, storedHash))) {
+            return res.status(401).json({ status: 'error', message: 'Incorrect password.' });
+        }
+        const token = signAdminSessionToken();
+        res.setHeader('Set-Cookie', buildAdminSetCookieHeader(token, isExpressSecure(req)));
+        res.json({ status: 'success', token, storage: 'neon' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/admin/logout', (req, res) => {
+    res.setHeader('Set-Cookie', buildAdminClearCookieHeader(isExpressSecure(req)));
+    res.json({ status: 'success' });
+});
+
+app.post('/api/admin/change-password', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (!dbUrl) return res.json({ status: 'success', message: 'Preview mode — password not persisted without DATABASE_URL.' });
+        const currentPassword = String(req.body?.currentPassword || '');
+        const newPassword = String(req.body?.newPassword || '');
+        if (!currentPassword || newPassword.length < 8) {
+            return res.status(400).json({ status: 'error', message: 'Current password and an 8+ char new password are required.' });
+        }
+        const storedHash = await getEffectiveAdminHash(dbUrl);
+        if (!storedHash || !(await verifyAdminPassword(currentPassword, storedHash))) {
+            return res.status(400).json({ status: 'error', message: 'Current password is incorrect.' });
+        }
+        const newHash = await createAdminPasswordHash(newPassword);
+        await setAdminPasswordHashInNeon(dbUrl, newHash);
+        res.json({ status: 'success', message: 'Password updated successfully.' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/content/product-categories', async (req, res) => {
+    const dbUrl = getConfiguredDatabaseUrl();
+    if (dbUrl) {
+        try {
+            const productCategories = await fetchProductCategoriesFromNeon(dbUrl);
+            return res.json({ status: 'success', productCategories, storage: 'neon' });
+        } catch (err) {
+            console.warn('[Express] product-categories Neon read failed:', err.message);
+        }
+    }
+    res.json({ status: 'success', productCategories: PRODUCT_CATEGORIES });
+});
+
+app.get('/api/content/services', async (req, res) => {
+    try {
+        const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+        const catLower = category.toLowerCase();
+        const dbUrl = getConfiguredDatabaseUrl();
+
+        if (dbUrl) {
+            const activeCategories = await fetchProductCategoriesFromNeon(dbUrl).catch(() => PRODUCT_CATEGORIES);
+            const matchedCat = catLower
+                ? activeCategories.find((c) => c.name.toLowerCase() === catLower || c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === catLower)
+                : null;
+            if (matchedCat) {
+                const prodServices = await fetchServicesBySegmentFromNeon(dbUrl, 'Our Products');
+                return res.json({ status: 'success', services: prodServices.filter((p) => p.productCategoryId === matchedCat.id), storage: 'neon' });
+            }
+            const services = category
+                ? await fetchServicesBySegmentFromNeon(dbUrl, category)
+                : await fetchAllServicesFromNeon(dbUrl);
+            return res.json({ status: 'success', services, storage: 'neon' });
+        }
+
+        const data = category
+            ? await fetchFromApi('getServicesByCategory', { category }).catch(() => ({ services: catLower === 'our products' ? OUR_PRODUCTS : [] }))
+            : await fetchFromApi('getAllServices').catch(() => ({ services: OUR_PRODUCTS }));
+        const baseList = !category
+            ? [...(data.services || []), ...OUR_PRODUCTS.filter((p) => !(data.services || []).some((s) => s.id === p.id))]
+            : (data.services || []);
+        const merged = await mergePreviewStoreIntoList(baseList, category || null);
+        res.json({ status: 'success', services: merged, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/content/services/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+        if (!id || id === 'bulk') return res.status(404).json({ status: 'error', message: 'Not found.' });
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const service = await fetchServiceByIdFromNeon(dbUrl, id);
+            if (!service) return res.status(404).json({ status: 'error', message: `Service ${id} not found.` });
+            return res.json({ status: 'success', service, storage: 'neon' });
+        }
+        const { services = [] } = await fetchFromApi('getAllServices').catch(() => ({ services: OUR_PRODUCTS }));
+        const merged = await mergePreviewStoreIntoList([...services, ...OUR_PRODUCTS]);
+        const matched = merged.find((s) => s.id === id);
+        if (!matched) return res.status(404).json({ status: 'error', message: `Service ${id} not found.` });
+        res.json({ status: 'success', service: matched, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/content/services/bulk', requireExpressAdmin, async (req, res) => {
+    try {
+        const incoming = req.body?.services;
+        if (!Array.isArray(incoming) || incoming.length === 0) {
+            return res.status(400).json({ status: 'error', message: 'services array must contain at least one item.' });
+        }
+        if (incoming.length > MAX_BULK_SERVICES_ROWS) {
+            return res.status(400).json({ status: 'error', message: `Bulk upload is limited to ${MAX_BULK_SERVICES_ROWS} services per request.` });
+        }
+        const validationErrors = [];
+        const normalizedItems = [];
+        incoming.forEach((item, idx) => {
+            const resItem = normalizeBulkServicePayloadItem(item, idx);
+            if (!resItem.ok) validationErrors.push(resItem.error);
+            else normalizedItems.push(resItem.service);
+        });
+        if (validationErrors.length > 0) {
+            return res.status(400).json({ status: 'error', message: validationErrors[0], errors: validationErrors.slice(0, 20) });
+        }
+
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const ids = await upsertServicesInNeon(dbUrl, normalizedItems);
+            clearServicesSsrCache();
+            return res.json({
+                status: 'success',
+                message: `Saved ${ids.length} service(s) to Neon PostgreSQL.`,
+                savedCount: ids.length,
+                ids,
+                storage: 'neon',
+            });
+        }
+
+        const { servicesMap, deletedIds } = await readPreviewStore();
+        const ids = [];
+        for (const svc of normalizedItems) {
+            deletedIds.delete(svc.id);
+            servicesMap.set(svc.id, toExpressWireService(svc));
+            ids.push(svc.id);
+        }
+        await writePreviewStore(servicesMap, deletedIds);
+        clearServicesSsrCache();
+        res.json({
+            status: 'success',
+            message: `Saved ${ids.length} service(s) to preview storage.`,
+            savedCount: ids.length,
+            ids,
+            storage: 'preview-cache',
+            warning: 'DATABASE_URL is not configured in Secrets yet — saved to local preview storage only.',
+        });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.put('/api/content/services/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const id = req.params.id;
+        if (!id || id === 'bulk') return res.status(400).json({ status: 'error', message: 'Invalid service id.' });
+        const resItem = normalizeBulkServicePayloadItem({ ...req.body, id }, 0);
+        if (!resItem.ok) return res.status(400).json({ status: 'error', message: resItem.error });
+
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            await upsertServicesInNeon(dbUrl, [resItem.service]);
+            clearServicesSsrCache();
+            return res.json({ status: 'success', message: 'Service saved to Neon PostgreSQL.', storage: 'neon' });
+        }
+        const { servicesMap, deletedIds } = await readPreviewStore();
+        deletedIds.delete(id);
+        servicesMap.set(id, toExpressWireService(resItem.service));
+        await writePreviewStore(servicesMap, deletedIds);
+        clearServicesSsrCache();
+        res.json({ status: 'success', message: 'Service saved successfully.', storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.delete('/api/content/services/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const id = req.params.id;
+        if (!id || id === 'bulk') return res.status(400).json({ status: 'error', message: 'Invalid service id.' });
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const deleted = await deleteServiceInNeon(dbUrl, id);
+            clearServicesSsrCache();
+            if (!deleted) return res.status(404).json({ status: 'error', message: `Service ${id} not found.` });
+            return res.json({ status: 'success', message: 'Service deleted from Neon PostgreSQL.', storage: 'neon' });
+        }
+        const { servicesMap, deletedIds } = await readPreviewStore();
+        servicesMap.delete(id);
+        deletedIds.add(id);
+        await writePreviewStore(servicesMap, deletedIds);
+        clearServicesSsrCache();
+        res.json({ status: 'success', message: 'Service deleted successfully.', storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/user-data/orders', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const orders = await fetchAllOrdersFromNeon(dbUrl);
+            return res.json({ status: 'success', orders, storage: 'neon' });
+        }
+        const orders = await readPreviewOrders();
+        res.json({ status: 'success', orders, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/user-data/orders', async (req, res) => {
+    try {
+        const rawItems = Array.isArray(req.body) ? req.body : [req.body];
+        const items = rawItems.filter(Boolean).map((raw) => ({
+            orderId: String(raw.orderId || `ABE-${Date.now()}`).trim(),
+            userId: String(raw.userId || raw.userMobile || '').replace(/\D/g, '').slice(-10),
+            userName: String(raw.userName || '').trim(),
+            orderDate: raw.orderDate || new Date().toISOString(),
+            totalAmount: Number(raw.totalAmount) || 0,
+            paymentMethod: String(raw.paymentMethod || '').trim(),
+            razorpayPaymentId: String(raw.razorpayPaymentId || '').trim(),
+            status: String(raw.status || 'Placed').trim() || 'Placed',
+            shippingAddress: String(raw.shippingAddress || '').trim(),
+            serviceTypes: String(raw.serviceTypes || '').trim(),
+            itemName: String(raw.itemName || '').trim(),
+            itemThumbnailSrc: String(raw.itemThumbnailSrc || '').trim(),
+            itemQuantity: Math.max(1, Number(raw.itemQuantity) || 1),
+            bookingDate: String(raw.bookingDate || '').trim(),
+            bookingTime: String(raw.bookingTime || '').trim(),
+            hubId: String(raw.hubId || '').trim(),
+            itemPrice: Number(raw.itemPrice) || 0,
+            itemAddons: Array.isArray(raw.itemAddons)
+                ? raw.itemAddons
+                : (() => {
+                    try {
+                        const parsed = JSON.parse(raw.itemAddons || '[]');
+                        return Array.isArray(parsed) ? parsed : [];
+                    } catch {
+                        return [];
+                    }
+                })(),
+            car_brand: String(raw.car_brand || '').trim(),
+            car_model: String(raw.car_model || '').trim(),
+            car_version: String(raw.car_version || '').trim(),
+            car_tag: String(raw.car_tag || '').trim(),
+            car_reg_no: String(raw.car_reg_no || '').trim(),
+            car_colour: String(raw.car_colour || '').trim(),
+        }));
+        if (items.length === 0) {
+            return res.status(400).json({ status: 'error', message: 'Order payload must include at least one item.' });
+        }
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            await insertOrdersInNeon(dbUrl, items);
+            return res.json({ status: 'success', orders: items, storage: 'neon' });
+        }
+        const existing = await readPreviewOrders();
+        const updated = [...items, ...existing];
+        await writePreviewOrders(updated);
+        res.json({ status: 'success', orders: items, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.patch('/api/user-data/orders/:orderId/status', requireExpressAdmin, async (req, res) => {
+    try {
+        const orderId = String(req.params.orderId || '').trim();
+        const nextStatus = String(req.body?.status || '').trim();
+        if (!orderId) return res.status(400).json({ status: 'error', message: 'Order ID is required.' });
+        if (!ALLOWED_ORDER_STATUSES.includes(nextStatus)) {
+            return res.status(400).json({ status: 'error', message: `Invalid status. Allowed: ${ALLOWED_ORDER_STATUSES.join(', ')}` });
+        }
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const updated = await updateOrderStatusInNeon(dbUrl, orderId, nextStatus);
+            if (!updated) return res.status(404).json({ status: 'error', message: `Order ${orderId} not found.` });
+            return res.json({ status: 'success', message: 'Order status updated successfully.', orderId, orderStatus: nextStatus, storage: 'neon' });
+        }
+        const orders = await readPreviewOrders();
+        let matched = 0;
+        for (const o of orders) {
+            if (o.orderId === orderId) {
+                o.status = nextStatus;
+                matched += 1;
+            }
+        }
+        if (matched === 0) return res.status(404).json({ status: 'error', message: `Order ${orderId} not found.` });
+        await writePreviewOrders(orders);
+        res.json({ status: 'success', message: 'Order status updated successfully.', orderId, orderStatus: nextStatus, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
 
 const RZP_KEY_ID     = process.env.RAZORPAY_KEY_ID     || '';
 const RZP_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';

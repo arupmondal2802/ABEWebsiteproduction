@@ -70,7 +70,7 @@ const handleSubmit = async (e) => {
     setButtonLoadingState(button, false);
 };
 
-export const openEnquiryBot = () => {
+export const openEnquiryBot = (defaultService = '') => {
     if (!modal || !form) {
         console.error("Enquiry modal or form not found in the DOM.");
         return;
@@ -97,6 +97,10 @@ export const openEnquiryBot = () => {
        
     } else {
         form.reset(); // Clear form for guests
+    }
+
+    if (defaultService && form.elements['service']) {
+        form.elements['service'].value = defaultService;
     }
 
     // Attach submit listener if not already attached

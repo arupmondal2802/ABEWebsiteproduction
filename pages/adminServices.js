@@ -1,4 +1,16 @@
 import { setButtonLoadingState } from '../dom-helpers.js';
+import { showNotification, escapeHtml } from '../lib/utils.js';
+import {
+    MAX_CSV_BYTES,
+    MAX_BULK_SERVICES_ROWS,
+    SERVICE_CSV_COLUMNS,
+    TARGET_SERVICE_FIELDS,
+    analyzeServicesCsv,
+    buildAutoColumnMapping,
+    evaluateMappedCsvRows,
+    generateSampleServicesCsv,
+    serializeServicesToCsv,
+} from '../lib/csvServices.js';
 import * as api from '../api.js';
 
 // Car-size tags used sitewide for per-size pricing (confirmed in index.js's hardcoded addon
@@ -14,7 +26,7 @@ const SIZE_PRICED_SEGMENTS = ['car wash', 'car care'];
 // included (a real segment used elsewhere in the codebase) but labelled so admins know that
 // category page isn't live yet. Our Products is live: managed from the "Products" nav entry
 // (see pages/admin.js) and shown on the storefront at /services/our-products (pages/products.js).
-const CANONICAL_SEGMENTS = ['Car Wash', 'Car Care', 'Tyre Replacement', 'Battery Replacement', 'Servicing', 'Our Products', 'Spare Parts'];
+const CANONICAL_SEGMENTS = ['Car Wash', 'Car Care', 'Denting & Painting', 'Tyre Replacement', 'Battery Replacement', 'Servicing', 'Our Products', 'Spare Parts'];
 const NOT_LIVE_SEGMENTS = ['Spare Parts'];
 const PRODUCTS_SEGMENT = 'Our Products';
 const NEW_SEGMENT_SENTINEL = '__new__';
@@ -104,11 +116,11 @@ export const renderServicesTable = (filterSegment) => {
             <label>Filter by category</label>
             <select id="service-segment-filter" class="form-group-input">
                 <option value="all" ${!filterSegment || filterSegment === 'all' ? 'selected' : ''}>All (${servicesCache.length})</option>
-                ${segments.map(seg => `<option value="${seg}" ${filterSegment === seg ? 'selected' : ''}>${seg} (${servicesCache.filter(s => s.segment === seg).length})</option>`).join('')}
+                ${segments.map(seg => `<option value="${escapeHtml(seg)}" ${filterSegment === seg ? 'selected' : ''}>${escapeHtml(seg)} (${servicesCache.filter(s => s.segment === seg).length})</option>`).join('')}
             </select>
         </div>`;
     if (rows.length === 0) {
-        return `${filterBar}<p class="admin-empty">${effectiveFilter ? `No services yet under "${effectiveFilter}".` : 'No services yet.'} Create one below.</p>`;
+        return `${filterBar}<p class="admin-empty">${effectiveFilter ? `No services yet under "${escapeHtml(effectiveFilter)}".` : 'No services yet.'} Create one below or bulk upload via CSV.</p>`;
     }
     return `${filterBar}
         <div class="admin-table-wrap">
@@ -117,12 +129,12 @@ export const renderServicesTable = (filterSegment) => {
                 <tbody>
                     ${rows.map(s => `
                         <tr>
-                            <td><strong>${s.title || '(untitled)'}</strong>${s.isAddon ? ' <span class="status-badge addon">Add-on</span>' : ''}</td>
-                            <td>${s.segment || '—'}${isProductsSegment(s.segment) ? ` <span style="color:var(--text-muted)">· ${productCategoryName(s.productCategoryId) || 'Uncategorized'}</span>` : ''}</td>
-                            <td>${s.price ? '₹' + s.price : (s.sizePricing ? 'Size-based' : '—')}</td>
+                            <td><strong>${escapeHtml(s.title || '(untitled)')}</strong>${s.isAddon ? ' <span class="status-badge addon">Add-on</span>' : ''}</td>
+                            <td>${escapeHtml(s.segment || '—')}${isProductsSegment(s.segment) ? ` <span style="color:var(--text-muted)">· ${escapeHtml(productCategoryName(s.productCategoryId) || 'Uncategorized')}</span>` : ''}</td>
+                            <td>${s.price ? '₹' + escapeHtml(s.price) : (s.sizePricing ? 'Size-based' : '—')}</td>
                             <td class="action-cell">
-                                <button class="admin-btn-sm edit-service-btn" data-id="${s.id}">Edit</button>
-                                <button class="admin-btn-sm danger delete-service-btn" data-id="${s.id}">Delete</button>
+                                <button class="admin-btn-sm edit-service-btn" data-id="${escapeHtml(s.id)}">Edit</button>
+                                <button class="admin-btn-sm danger delete-service-btn" data-id="${escapeHtml(s.id)}">Delete</button>
                             </td>
                         </tr>`).join('')}
                 </tbody>
@@ -130,16 +142,480 @@ export const renderServicesTable = (filterSegment) => {
         </div>`;
 };
 
+// ── Bulk CSV Upload state & rendering ────────────────────────────────────────
+
+let adminStorageMode = 'unknown';
+
+export const setAdminStorageMode = (mode) => {
+    adminStorageMode = mode || 'unknown';
+    refreshBulkCsvArea();
+};
+
+const renderStorageStatusBadge = () => {
+    if (adminStorageMode === 'neon') {
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — uploads persist directly in your Neon <code>services</code> table.</div>`;
+    }
+    if (adminStorageMode === 'preview-cache') {
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-hdd"></i> Preview Storage Active — uploads persist across refreshes here. Add <code>DATABASE_URL</code> in Secrets to write directly to your Neon DB table.</div>`;
+    }
+    return '';
+};
+
+const bulkCsvState = {
+    isOpen: false,
+    fileName: '',
+    fileSize: 0,
+    parseError: '',
+    matrix: [],
+    headerRowIndex: 0,
+    hasHeaderRow: true,
+    columns: [],
+    mappingError: '',
+    rows: [],
+    skipInvalid: true,
+    uploading: false,
+    progressProcessed: 0,
+    progressTotal: 0,
+    resultSummary: null,
+};
+
+const resetBulkCsvState = ({ keepOpen = true } = {}) => {
+    bulkCsvState.isOpen = keepOpen;
+    bulkCsvState.fileName = '';
+    bulkCsvState.fileSize = 0;
+    bulkCsvState.parseError = '';
+    bulkCsvState.matrix = [];
+    bulkCsvState.headerRowIndex = 0;
+    bulkCsvState.hasHeaderRow = true;
+    bulkCsvState.columns = [];
+    bulkCsvState.mappingError = '';
+    bulkCsvState.rows = [];
+    bulkCsvState.skipInvalid = true;
+    bulkCsvState.uploading = false;
+    bulkCsvState.progressProcessed = 0;
+    bulkCsvState.progressTotal = 0;
+    bulkCsvState.resultSummary = null;
+};
+
+const recalculateCsvRows = () => {
+    if (!bulkCsvState.matrix.length) {
+        bulkCsvState.rows = [];
+        bulkCsvState.mappingError = '';
+        return;
+    }
+    const evaluated = evaluateMappedCsvRows({
+        matrix: bulkCsvState.matrix,
+        headerRowIndex: bulkCsvState.headerRowIndex,
+        hasHeaderRow: bulkCsvState.hasHeaderRow,
+        columnMapping: bulkCsvState.columns,
+        existingIds: new Set(servicesCache.map((s) => s.id).filter(Boolean)),
+        productCategories: productCategoriesCache,
+    });
+    if (!evaluated.ok) {
+        bulkCsvState.mappingError = evaluated.error || 'Unable to evaluate CSV rows with current column mapping.';
+        bulkCsvState.rows = [];
+    } else {
+        bulkCsvState.mappingError = '';
+        bulkCsvState.rows = evaluated.rows;
+    }
+};
+
+const rebuildColumnsForHeaderSelection = () => {
+    const matrix = bulkCsvState.matrix;
+    if (!matrix.length) return;
+    const maxCols = Math.max(...matrix.map((r) => r.length));
+    const sampleRows = bulkCsvState.hasHeaderRow
+        ? matrix.slice(bulkCsvState.headerRowIndex + 1)
+        : matrix;
+
+    if (bulkCsvState.hasHeaderRow) {
+        const headerRow = Array.from({ length: maxCols }, (_, i) => String(matrix[bulkCsvState.headerRowIndex]?.[i] ?? '').trim());
+        bulkCsvState.columns = buildAutoColumnMapping(headerRow).map((col) => ({
+            ...col,
+            sample: String(sampleRows.find((r) => String(r[col.colIndex] ?? '').trim() !== '')?.[col.colIndex] ?? '').trim(),
+        }));
+    } else {
+        const prevFields = new Map(bulkCsvState.columns.map((c) => [c.colIndex, c.field]));
+        bulkCsvState.columns = Array.from({ length: maxCols }, (_, colIndex) => {
+            const field = prevFields.get(colIndex) || '';
+            return {
+                colIndex,
+                rawHeader: `Column ${colIndex + 1}`,
+                field,
+                confidence: field ? 'manual' : 'none',
+                reason: field ? 'Manual selection' : 'No header row',
+                sample: String(sampleRows.find((r) => String(r[colIndex] ?? '').trim() !== '')?.[colIndex] ?? '').trim(),
+            };
+        });
+    }
+    recalculateCsvRows();
+};
+
+const formatFileSize = (bytes) => {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const summarizePriceCell = (service) => {
+    if (service.price) return `₹${escapeHtml(service.price)}`;
+    if (service.sizePricing && typeof service.sizePricing === 'object') {
+        const vals = Object.values(service.sizePricing).map(Number).filter((n) => Number.isFinite(n));
+        if (vals.length > 0) return `Size-based (from ₹${Math.min(...vals)})`;
+        return 'Size-based';
+    }
+    return '—';
+};
+
+const triggerCsvDownload = (filename, csvContent) => {
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+const renderConfidenceBadge = (col) => {
+    if (!col.field) return '<span class="admin-map-badge ignored">Ignored</span>';
+    if (col.confidence === 'exact') return '<span class="admin-map-badge exact">Exact</span>';
+    if (col.confidence === 'manual') return '<span class="admin-map-badge manual">Manual</span>';
+    return `<span class="admin-map-badge smart" title="${escapeHtml(col.reason || 'Auto-matched')}">Smart match</span>`;
+};
+
+const renderSmartColumnMapper = () => {
+    if (!bulkCsvState.columns.length) return '';
+    const mappedCount = bulkCsvState.columns.filter((c) => Boolean(c.field)).length;
+    const headerCandidates = bulkCsvState.matrix.slice(0, Math.min(bulkCsvState.matrix.length, 6));
+
+    return `
+        <div class="admin-bulk-mapping-card">
+            <div class="admin-bulk-mapping-head">
+                <div>
+                    <strong><i class="fas fa-magic"></i> Smart Column Mapping</strong>
+                    <span class="admin-bulk-mapping-count">Matched ${mappedCount} of ${bulkCsvState.columns.length} CSV columns automatically</span>
+                </div>
+                <div class="admin-bulk-mapping-controls">
+                    <label class="day-checkbox" style="margin:0;font-size:12px">
+                        <input type="checkbox" id="bulk-csv-has-header" ${bulkCsvState.hasHeaderRow ? 'checked' : ''} ${bulkCsvState.uploading ? 'disabled' : ''}>
+                        CSV has header row
+                    </label>
+                    ${bulkCsvState.hasHeaderRow && headerCandidates.length > 1 ? `
+                        <label style="font-size:12px;display:flex;align-items:center;gap:6px">
+                            Header row:
+                            <select id="bulk-csv-header-row-select" class="admin-map-select-compact" ${bulkCsvState.uploading ? 'disabled' : ''}>
+                                ${headerCandidates.map((row, idx) => {
+                                    const snippet = row.filter(Boolean).slice(0, 3).join(', ').slice(0, 40) || '(blank)';
+                                    return `<option value="${idx}" ${idx === bulkCsvState.headerRowIndex ? 'selected' : ''}>Row ${idx + 1}: ${escapeHtml(snippet)}</option>`;
+                                }).join('')}
+                            </select>
+                        </label>
+                    ` : ''}
+                </div>
+            </div>
+
+            <div class="admin-bulk-mapping-wrap">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>CSV Column Header</th>
+                            <th>Sample Cell</th>
+                            <th>Match</th>
+                            <th>Maps To Service Field</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${bulkCsvState.columns.map((col) => `
+                            <tr class="${col.field ? '' : 'row-inactive'}">
+                                <td><strong>${escapeHtml(col.rawHeader || `(Col ${col.colIndex + 1})`)}</strong></td>
+                                <td class="admin-map-sample">${col.sample ? escapeHtml(col.sample.slice(0, 60)) : '<span style="color:var(--text-muted)">—</span>'}</td>
+                                <td>${renderConfidenceBadge(col)}</td>
+                                <td>
+                                    <select class="form-group-input bulk-csv-col-map-select" data-col-index="${col.colIndex}" ${bulkCsvState.uploading ? 'disabled' : ''}>
+                                        ${TARGET_SERVICE_FIELDS.map((tf) => `
+                                            <option value="${escapeHtml(tf.key)}" ${col.field === tf.key ? 'selected' : ''}>${escapeHtml(tf.label)}</option>
+                                        `).join('')}
+                                    </select>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+};
+
+const renderBulkCsvPreview = () => {
+    if (bulkCsvState.parseError) {
+        return `<div class="admin-bulk-alert error"><strong>Could not parse CSV:</strong> ${escapeHtml(bulkCsvState.parseError)}</div>`;
+    }
+    if (!bulkCsvState.matrix.length && bulkCsvState.rows.length === 0) return '';
+
+    const mapperHtml = renderSmartColumnMapper();
+    if (bulkCsvState.mappingError) {
+        return `${mapperHtml}<div class="admin-bulk-alert error"><strong>Column mapping needed:</strong> ${escapeHtml(bulkCsvState.mappingError)}</div>`;
+    }
+    if (bulkCsvState.rows.length === 0) return mapperHtml;
+
+    const validRows = bulkCsvState.rows.filter((r) => r.valid);
+    const invalidRows = bulkCsvState.rows.filter((r) => !r.valid);
+    const warnRows = bulkCsvState.rows.filter((r) => r.warnings.length > 0);
+    const createCount = validRows.filter((r) => r.action === 'create').length;
+    const updateCount = validRows.filter((r) => r.action === 'update').length;
+    const uploadableCount = validRows.length;
+    const canUpload = !bulkCsvState.uploading && uploadableCount > 0 && (bulkCsvState.skipInvalid || invalidRows.length === 0);
+
+    return `
+        ${mapperHtml}
+
+        <div class="admin-bulk-stats">
+            <span class="admin-bulk-stat">File: ${escapeHtml(bulkCsvState.fileName)} (${formatFileSize(bulkCsvState.fileSize)})</span>
+            <span class="admin-bulk-stat">Total: ${bulkCsvState.rows.length}</span>
+            <span class="admin-bulk-stat create">New: ${createCount}</span>
+            <span class="admin-bulk-stat update">Updates: ${updateCount}</span>
+            ${warnRows.length > 0 ? `<span class="admin-bulk-stat warn">Warnings: ${warnRows.length}</span>` : ''}
+            ${invalidRows.length > 0 ? `<span class="admin-bulk-stat error">Errors: ${invalidRows.length}</span>` : ''}
+        </div>
+
+        ${invalidRows.length > 0 ? `
+            <div class="form-group" style="margin-bottom:12px">
+                <label class="day-checkbox">
+                    <input type="checkbox" id="bulk-csv-skip-invalid" ${bulkCsvState.skipInvalid ? 'checked' : ''} ${bulkCsvState.uploading ? 'disabled' : ''}>
+                    Skip ${invalidRows.length} invalid row(s) and upload the ${uploadableCount} valid service(s)
+                </label>
+            </div>
+        ` : ''}
+
+        <div class="admin-bulk-preview-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Row</th>
+                        <th>Mode</th>
+                        <th>ID</th>
+                        <th>Category</th>
+                        <th>Title</th>
+                        <th>Price</th>
+                        <th>Validation Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${bulkCsvState.rows.map((r) => {
+                        const modeBadge = !r.valid
+                            ? '<span class="status-badge inactive">Error</span>'
+                            : (r.action === 'update'
+                                ? '<span class="status-badge active">Update</span>'
+                                : '<span class="status-badge scope-services">Create</span>');
+                        const notesHtml = r.errors.length > 0
+                            ? `<div class="admin-bulk-note-error">${r.errors.map(escapeHtml).join('; ')}</div>`
+                            : (r.warnings.length > 0
+                                ? `<div class="admin-bulk-note-warn">${r.warnings.map(escapeHtml).join('; ')}</div>`
+                                : '<span class="admin-bulk-note-ok">Ready</span>');
+                        return `
+                            <tr class="${r.valid ? '' : 'row-inactive'}">
+                                <td>${r.rowNumber}</td>
+                                <td>${modeBadge}</td>
+                                <td><code>${escapeHtml(r.service.id)}</code></td>
+                                <td>${escapeHtml(r.service.segment || '—')}</td>
+                                <td><strong>${escapeHtml(r.service.title || '(missing title)')}</strong></td>
+                                <td>${summarizePriceCell(r.service)}</td>
+                                <td>${notesHtml}</td>
+                            </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>
+
+        ${bulkCsvState.uploading ? `
+            <div style="margin-bottom:12px">
+                <div style="font-size:13px;font-weight:600;margin-bottom:6px">
+                    Saving services (${bulkCsvState.progressProcessed} / ${bulkCsvState.progressTotal})...
+                </div>
+                <progress class="admin-bulk-progress" max="${Math.max(bulkCsvState.progressTotal, 1)}" value="${bulkCsvState.progressProcessed}"></progress>
+            </div>
+        ` : ''}
+
+        <div class="admin-bulk-actions-row">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="auth-btn" id="start-bulk-csv-upload-btn" style="max-width:270px" ${canUpload ? '' : 'disabled'}>
+                    <i class="fas fa-database"></i> Finalize &amp; Save ${uploadableCount} Service(s)
+                </button>
+                <button type="button" class="admin-btn-sm" id="reset-bulk-csv-btn" ${bulkCsvState.uploading ? 'disabled' : ''}>Clear File</button>
+            </div>
+            ${invalidRows.length > 0 && !bulkCsvState.skipInvalid ? '<span class="admin-bulk-note-error">Fix invalid rows or check "Skip invalid rows" to continue.</span>' : ''}
+        </div>
+    `;
+};
+
+const renderBulkCsvCard = () => {
+    if (!bulkCsvState.isOpen) return '';
+    const summary = bulkCsvState.resultSummary;
+    const storageNote = summary?.storage === 'neon'
+        ? ' Stored in Neon PostgreSQL.'
+        : (summary?.warning ? ` (${escapeHtml(summary.warning)})` : '');
+    const summaryHtml = summary ? `
+        <div class="admin-bulk-alert ${summary.failedCount === 0 ? 'success' : (summary.savedCount > 0 ? 'warn' : 'error')}">
+            <strong>${summary.failedCount === 0 ? 'Bulk upload finalized!' : 'Bulk upload finished with issues.'}</strong>
+            Saved ${summary.savedCount} service(s)${summary.failedCount > 0 ? `, failed ${summary.failedCount}` : ''}.${storageNote}
+            ${summary.errors?.length ? `<div style="margin-top:4px">${summary.errors.slice(0, 5).map(escapeHtml).join('<br>')}</div>` : ''}
+        </div>` : '';
+
+    return `
+    <div class="admin-card admin-bulk-card" id="svc-bulk-csv-card">
+        <div class="admin-leads-header">
+            <h3 style="margin:0"><i class="fas fa-file-csv"></i> Bulk Upload Services via CSV</h3>
+            <button type="button" class="admin-btn-sm" id="close-bulk-csv-btn" ${bulkCsvState.uploading ? 'disabled' : ''}>Close</button>
+        </div>
+
+        ${renderStorageStatusBadge()}
+
+        <div class="admin-bulk-step-row">
+            <div>
+                <strong style="font-size:14px">1. Download CSV Template (or upload any messy CSV)</strong>
+                <div style="font-size:12px;color:var(--text-secondary)">Smart column matching automatically detects reordered columns, aliases, typos, and separate car-size price columns (Hatchback, Sedan, SUV...).</div>
+            </div>
+            <button type="button" class="admin-btn-sm" id="download-csv-sample-btn">
+                <i class="fas fa-download"></i> Download Sample CSV
+            </button>
+        </div>
+
+        <div class="admin-bulk-guide">
+            Required fields: <strong>Category (segment)</strong> and <strong>Title</strong> (can appear in any column order or naming). Leave <strong>id</strong> blank to create new services, or match an existing ID to update it. Max ${MAX_BULK_SERVICES_ROWS} rows / 2 MB per file.
+            <details>
+                <summary>View all canonical CSV column names (${SERVICE_CSV_COLUMNS.length})</summary>
+                <div class="admin-bulk-cols-list">${SERVICE_CSV_COLUMNS.map((c) => `<code>${escapeHtml(c)}</code>`).join(', ')}</div>
+            </details>
+        </div>
+
+        <div class="admin-bulk-dropzone" id="bulk-csv-dropzone">
+            <div class="admin-bulk-dropzone-icon"><i class="fas fa-cloud-upload-alt"></i></div>
+            <strong>Drag and drop your .csv file here</strong>
+            <p>Headers in any order — review smart mappings before finalizing</p>
+            <input type="file" id="bulk-csv-file-input" class="admin-bulk-file-input" accept=".csv,text/csv">
+            <button type="button" class="admin-btn-sm primary" id="pick-bulk-csv-file-btn" ${bulkCsvState.uploading ? 'disabled' : ''}>
+                <i class="fas fa-folder-open"></i> Choose CSV File
+            </button>
+        </div>
+
+        ${summaryHtml}
+        <div id="bulk-csv-preview-area">${renderBulkCsvPreview()}</div>
+    </div>`;
+};
+
+const refreshBulkCsvArea = () => {
+    const area = document.getElementById('svc-bulk-upload-area');
+    if (area) area.innerHTML = renderBulkCsvCard();
+};
+
+const processSelectedCsvFile = async (file) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.csv') && file.type !== 'text/csv' && file.type !== 'application/vnd.ms-excel') {
+        resetBulkCsvState({ keepOpen: true });
+        bulkCsvState.fileName = file.name;
+        bulkCsvState.fileSize = file.size;
+        bulkCsvState.parseError = 'Please select a valid .csv file.';
+        refreshBulkCsvArea();
+        return;
+    }
+    if (file.size > MAX_CSV_BYTES) {
+        resetBulkCsvState({ keepOpen: true });
+        bulkCsvState.fileName = file.name;
+        bulkCsvState.fileSize = file.size;
+        bulkCsvState.parseError = `File is ${formatFileSize(file.size)}, which exceeds the 2 MB limit.`;
+        refreshBulkCsvArea();
+        return;
+    }
+
+    try {
+        const text = await file.text();
+        const analyzed = analyzeServicesCsv(text);
+        bulkCsvState.fileName = file.name;
+        bulkCsvState.fileSize = file.size;
+        bulkCsvState.resultSummary = null;
+        if (!analyzed.ok) {
+            bulkCsvState.parseError = analyzed.error || 'Failed to parse CSV.';
+            bulkCsvState.matrix = [];
+            bulkCsvState.columns = [];
+            bulkCsvState.rows = [];
+            bulkCsvState.mappingError = '';
+        } else {
+            bulkCsvState.parseError = '';
+            bulkCsvState.matrix = analyzed.matrix;
+            bulkCsvState.headerRowIndex = analyzed.headerRowIndex;
+            bulkCsvState.hasHeaderRow = analyzed.hasHeaderRow;
+            bulkCsvState.columns = analyzed.columns;
+            recalculateCsvRows();
+        }
+    } catch (err) {
+        bulkCsvState.parseError = err instanceof Error ? err.message : 'Unable to read CSV file.';
+        bulkCsvState.matrix = [];
+        bulkCsvState.columns = [];
+        bulkCsvState.rows = [];
+        bulkCsvState.mappingError = '';
+    }
+    refreshBulkCsvArea();
+};
+
+const handleBulkCsvUpload = async () => {
+    if (bulkCsvState.uploading) return;
+    const validRows = bulkCsvState.rows.filter((r) => r.valid);
+    const invalidRows = bulkCsvState.rows.filter((r) => !r.valid);
+
+    if (validRows.length === 0) {
+        showNotification('No valid service rows to upload.', 'error');
+        return;
+    }
+    if (invalidRows.length > 0 && !bulkCsvState.skipInvalid) {
+        showNotification('Fix invalid rows or enable "Skip invalid rows" first.', 'error');
+        return;
+    }
+
+    bulkCsvState.uploading = true;
+    bulkCsvState.progressProcessed = 0;
+    bulkCsvState.progressTotal = validRows.length;
+    bulkCsvState.resultSummary = null;
+    refreshBulkCsvArea();
+
+    const payload = validRows.map((r) => r.service);
+    const result = await api.bulkSaveServices(payload, ({ processed, total }) => {
+        bulkCsvState.progressProcessed = processed;
+        bulkCsvState.progressTotal = total;
+        refreshBulkCsvArea();
+    });
+
+    if (result.storage) adminStorageMode = result.storage;
+    bulkCsvState.uploading = false;
+    bulkCsvState.resultSummary = result;
+
+    if (result.savedCount > 0) {
+        await loadServicesData();
+        showNotification(
+            result.storage === 'neon'
+                ? `Saved ${result.savedCount} service(s) to Neon database!`
+                : `Saved ${result.savedCount} service(s) to preview storage!`,
+            'success'
+        );
+    } else {
+        showNotification(result.errors?.[0] || 'Bulk upload failed.', 'error');
+    }
+    refreshBulkCsvArea();
+};
+
 // ── Chip-list helpers (mirrors the existing hub time-slot chip pattern) ──────
 
 const renderStringChips = (items, removeClass) => {
     if (items.length === 0) return '<span class="admin-empty" style="padding:6px 0;display:inline-block">None added yet.</span>';
-    return items.map((item, i) => `<span class="hub-slot-chip">${item} <button type="button" class="${removeClass}" data-index="${i}" aria-label="Remove">&times;</button></span>`).join('');
+    return items.map((item, i) => `<span class="hub-slot-chip">${escapeHtml(item)} <button type="button" class="${removeClass}" data-index="${i}" aria-label="Remove">&times;</button></span>`).join('');
 };
 
 const renderPairChips = (items, removeClass, formatFn) => {
     if (items.length === 0) return '<span class="admin-empty" style="padding:6px 0;display:inline-block">None added yet.</span>';
-    return items.map((item, i) => `<span class="hub-slot-chip">${formatFn(item)} <button type="button" class="${removeClass}" data-index="${i}" aria-label="Remove">&times;</button></span>`).join('');
+    return items.map((item, i) => `<span class="hub-slot-chip">${escapeHtml(formatFn(item))} <button type="button" class="${removeClass}" data-index="${i}" aria-label="Remove">&times;</button></span>`).join('');
 };
 
 // ── Form ─────────────────────────────────────────────────────────────────────
@@ -158,13 +634,13 @@ export const renderServiceForm = () => {
         <div class="admin-form-grid">
             <div class="form-group">
                 <label>Title *</label>
-                <input type="text" id="svc-title" class="form-group-input" value="${editing?.title || ''}">
+                <input type="text" id="svc-title" class="form-group-input" value="${escapeHtml(editing?.title || '')}">
             </div>
             <div class="form-group">
                 <label>Category (segment) *</label>
                 <select id="svc-segment" class="form-group-input">
                     ${currentSegmentKey ? '' : '<option value="" selected disabled>Select a category</option>'}
-                    ${segmentOptions.map(s => `<option value="${s}" ${s.toLowerCase() === currentSegmentKey ? 'selected' : ''}>${s}${NOT_LIVE_SEGMENTS.includes(s) ? ' (not live yet)' : ''}</option>`).join('')}
+                    ${segmentOptions.map(s => `<option value="${escapeHtml(s)}" ${s.toLowerCase() === currentSegmentKey ? 'selected' : ''}>${escapeHtml(s)}${NOT_LIVE_SEGMENTS.includes(s) ? ' (not live yet)' : ''}</option>`).join('')}
                     <option value="${NEW_SEGMENT_SENTINEL}">+ Add new category…</option>
                 </select>
                 <input type="text" id="svc-segment-new" class="form-group-input" style="margin-top:8px;display:none" placeholder="New category name, e.g. Detailing">
@@ -175,28 +651,28 @@ export const renderServiceForm = () => {
             </div>
             <div class="form-group">
                 <label>Tagline</label>
-                <input type="text" id="svc-tagline" class="form-group-input" value="${editing?.tagline || ''}">
+                <input type="text" id="svc-tagline" class="form-group-input" value="${escapeHtml(editing?.tagline || '')}">
             </div>
             <div class="form-group">
                 <label>Estimated Time</label>
-                <input type="text" id="svc-estimated-time" class="form-group-input" placeholder="e.g. 45 mins" value="${editing?.estimatedTime || ''}">
+                <input type="text" id="svc-estimated-time" class="form-group-input" placeholder="e.g. 45 mins" value="${escapeHtml(editing?.estimatedTime || '')}">
             </div>
             <div class="form-group">
                 <label>Promo Text</label>
-                <input type="text" id="svc-promo-text" class="form-group-input" value="${editing?.promoText || ''}">
+                <input type="text" id="svc-promo-text" class="form-group-input" value="${escapeHtml(editing?.promoText || '')}">
             </div>
             <div class="form-group">
                 <label>Price (₹)</label>
-                <input type="text" id="svc-price" class="form-group-input" value="${editing?.price ?? ''}">
+                <input type="text" id="svc-price" class="form-group-input" value="${escapeHtml(editing?.price ?? '')}">
             </div>
             <div class="form-group">
                 <label>MRP (₹, optional strike-through price)</label>
-                <input type="text" id="svc-mrp" class="form-group-input" value="${typeof editing?.mrp === 'string' || typeof editing?.mrp === 'number' ? editing.mrp : ''}">
+                <input type="text" id="svc-mrp" class="form-group-input" value="${escapeHtml(typeof editing?.mrp === 'string' || typeof editing?.mrp === 'number' ? editing.mrp : '')}">
             </div>
         </div>
         <div class="form-group" style="margin-top:6px">
             <label>Description</label>
-            <textarea id="svc-description" class="form-group-input" rows="3">${editing?.description || ''}</textarea>
+            <textarea id="svc-description" class="form-group-input" rows="3">${escapeHtml(editing?.description || '')}</textarea>
         </div>
 
         <div class="form-group" style="margin-top:10px">
@@ -209,13 +685,13 @@ export const renderServiceForm = () => {
         </div>
 
         <div id="svc-tyre-fields" class="admin-form-grid" style="margin-top:10px;${showTyre ? '' : 'display:none'}">
-            <div class="form-group"><label>Tyre Brand</label><input type="text" id="svc-tyre-brand" class="form-group-input" value="${editing?.tyreBrand || ''}"></div>
-            <div class="form-group"><label>Tyre Model</label><input type="text" id="svc-tyre-model" class="form-group-input" value="${editing?.tyreModel || ''}"></div>
-            <div class="form-group"><label>Width</label><input type="text" id="svc-tyre-width" class="form-group-input" value="${editing?.tyreWidth || ''}"></div>
-            <div class="form-group"><label>Profile</label><input type="text" id="svc-tyre-profile" class="form-group-input" value="${editing?.tyreProfile || ''}"></div>
-            <div class="form-group"><label>Radius</label><input type="text" id="svc-tyre-radius" class="form-group-input" value="${editing?.tyreRadius || ''}"></div>
-            <div class="form-group"><label>Load Index</label><input type="text" id="svc-tyre-load-index" class="form-group-input" value="${editing?.tyreLoadIndex || ''}"></div>
-            <div class="form-group"><label>Speed Rating</label><input type="text" id="svc-tyre-speed-rating" class="form-group-input" value="${editing?.tyreSpeedRating || ''}"></div>
+            <div class="form-group"><label>Tyre Brand</label><input type="text" id="svc-tyre-brand" class="form-group-input" value="${escapeHtml(editing?.tyreBrand || '')}"></div>
+            <div class="form-group"><label>Tyre Model</label><input type="text" id="svc-tyre-model" class="form-group-input" value="${escapeHtml(editing?.tyreModel || '')}"></div>
+            <div class="form-group"><label>Width</label><input type="text" id="svc-tyre-width" class="form-group-input" value="${escapeHtml(editing?.tyreWidth || '')}"></div>
+            <div class="form-group"><label>Profile</label><input type="text" id="svc-tyre-profile" class="form-group-input" value="${escapeHtml(editing?.tyreProfile || '')}"></div>
+            <div class="form-group"><label>Radius</label><input type="text" id="svc-tyre-radius" class="form-group-input" value="${escapeHtml(editing?.tyreRadius || '')}"></div>
+            <div class="form-group"><label>Load Index</label><input type="text" id="svc-tyre-load-index" class="form-group-input" value="${escapeHtml(editing?.tyreLoadIndex || '')}"></div>
+            <div class="form-group"><label>Speed Rating</label><input type="text" id="svc-tyre-speed-rating" class="form-group-input" value="${escapeHtml(editing?.tyreSpeedRating || '')}"></div>
         </div>
 
         <div id="svc-size-pricing-fields" class="form-group" style="margin-top:10px;${showSized ? '' : 'display:none'}">
@@ -288,11 +764,11 @@ export const renderServiceForm = () => {
         <div class="admin-form-grid" style="margin-top:10px">
             <div class="form-group">
                 <label>Comparison Table (advanced — raw JSON)</label>
-                <textarea id="svc-comparison-table" class="form-group-input" rows="4" placeholder="[]">${editing?.comparisonTable ? JSON.stringify(editing.comparisonTable, null, 2) : ''}</textarea>
+                <textarea id="svc-comparison-table" class="form-group-input" rows="4" placeholder="[]">${editing?.comparisonTable ? escapeHtml(JSON.stringify(editing.comparisonTable, null, 2)) : ''}</textarea>
             </div>
             <div class="form-group">
                 <label>FAQs (advanced — raw JSON)</label>
-                <textarea id="svc-faqs" class="form-group-input" rows="4" placeholder="[]">${editing?.faqs ? JSON.stringify(editing.faqs, null, 2) : ''}</textarea>
+                <textarea id="svc-faqs" class="form-group-input" rows="4" placeholder="[]">${editing?.faqs ? escapeHtml(JSON.stringify(editing.faqs, null, 2)) : ''}</textarea>
             </div>
         </div>
 
@@ -423,8 +899,19 @@ export const loadServicesData = async () => {
 };
 
 export const renderServicesSection = () => `
+    <div id="svc-bulk-upload-area">${renderBulkCsvCard()}</div>
     <div class="admin-card">
-        <h3>Services</h3>
+        <div class="admin-leads-header">
+            <h3 style="margin:0">Services</h3>
+            <div class="admin-svc-header-actions">
+                <button type="button" class="admin-btn-sm primary" id="open-bulk-csv-btn">
+                    <i class="fas fa-file-csv"></i> Bulk Upload CSV
+                </button>
+                <button type="button" class="admin-btn-sm" id="export-services-csv-btn">
+                    <i class="fas fa-download"></i> Export CSV
+                </button>
+            </div>
+        </div>
         <div id="service-table-area"><p class="admin-empty">Loading services...</p></div>
     </div>
     <div id="service-form-area">${renderServiceForm()}</div>`;
@@ -456,9 +943,108 @@ export const bindServicesListeners = (container) => {
             showSizePricingOverride = e.target.checked;
             document.getElementById('svc-size-pricing-fields').style.display = e.target.checked ? '' : (segmentKind(effectiveSegmentValue()) === 'sized' ? '' : 'none');
         }
+        if (e.target.id === 'bulk-csv-file-input') {
+            const file = e.target.files?.[0];
+            if (file) processSelectedCsvFile(file);
+            e.target.value = '';
+        }
+        if (e.target.id === 'bulk-csv-skip-invalid') {
+            bulkCsvState.skipInvalid = e.target.checked;
+            refreshBulkCsvArea();
+        }
+        if (e.target.id === 'bulk-csv-has-header') {
+            bulkCsvState.hasHeaderRow = e.target.checked;
+            rebuildColumnsForHeaderSelection();
+            refreshBulkCsvArea();
+        }
+        if (e.target.id === 'bulk-csv-header-row-select') {
+            bulkCsvState.headerRowIndex = Number(e.target.value) || 0;
+            rebuildColumnsForHeaderSelection();
+            refreshBulkCsvArea();
+        }
+        if (e.target.classList.contains('bulk-csv-col-map-select')) {
+            const colIndex = Number(e.target.dataset.colIndex);
+            const col = bulkCsvState.columns.find((c) => c.colIndex === colIndex);
+            if (col) {
+                col.field = e.target.value;
+                col.confidence = col.field ? 'manual' : 'none';
+                col.reason = col.field ? 'Manual selection' : 'Ignored by user';
+                recalculateCsvRows();
+                refreshBulkCsvArea();
+            }
+        }
+    });
+
+    container.addEventListener('dragover', (e) => {
+        const dropzone = e.target.closest('#bulk-csv-dropzone');
+        if (!dropzone) return;
+        e.preventDefault();
+        dropzone.classList.add('drag-over');
+    });
+
+    container.addEventListener('dragleave', (e) => {
+        const dropzone = e.target.closest('#bulk-csv-dropzone');
+        if (!dropzone) return;
+        dropzone.classList.remove('drag-over');
+    });
+
+    container.addEventListener('drop', (e) => {
+        const dropzone = e.target.closest('#bulk-csv-dropzone');
+        if (!dropzone) return;
+        e.preventDefault();
+        dropzone.classList.remove('drag-over');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) processSelectedCsvFile(file);
     });
 
     container.addEventListener('click', async (e) => {
+        const openBulkBtn = e.target.closest('#open-bulk-csv-btn');
+        const closeBulkBtn = e.target.closest('#close-bulk-csv-btn');
+        const exportCsvBtn = e.target.closest('#export-services-csv-btn');
+        const downloadSampleBtn = e.target.closest('#download-csv-sample-btn');
+        const pickFileBtn = e.target.closest('#pick-bulk-csv-file-btn');
+        const resetBulkBtn = e.target.closest('#reset-bulk-csv-btn');
+        const uploadBulkBtn = e.target.closest('#start-bulk-csv-upload-btn');
+
+        if (openBulkBtn) {
+            bulkCsvState.isOpen = true;
+            refreshBulkCsvArea();
+            document.getElementById('svc-bulk-csv-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        if (closeBulkBtn && !bulkCsvState.uploading) {
+            resetBulkCsvState({ keepOpen: false });
+            refreshBulkCsvArea();
+        }
+        if (downloadSampleBtn) {
+            triggerCsvDownload('abigengine-services-sample.csv', generateSampleServicesCsv());
+            showNotification('Sample CSV template downloaded.', 'success');
+        }
+        if (exportCsvBtn) {
+            const filterVal = document.getElementById('service-segment-filter')?.value;
+            const rowsToExport = filterVal && filterVal !== 'all'
+                ? servicesCache.filter((s) => s.segment === filterVal)
+                : servicesCache;
+            if (rowsToExport.length === 0) {
+                showNotification('No services to export.', 'info');
+            } else {
+                const suffix = filterVal && filterVal !== 'all'
+                    ? `-${filterVal.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+                    : '-all';
+                triggerCsvDownload(`abigengine-services${suffix}.csv`, serializeServicesToCsv(rowsToExport));
+                showNotification(`Exported ${rowsToExport.length} service(s) to CSV.`, 'success');
+            }
+        }
+        if (pickFileBtn) {
+            document.getElementById('bulk-csv-file-input')?.click();
+        }
+        if (resetBulkBtn && !bulkCsvState.uploading) {
+            resetBulkCsvState({ keepOpen: true });
+            refreshBulkCsvArea();
+        }
+        if (uploadBulkBtn) {
+            await handleBulkCsvUpload();
+        }
+
         const editBtn = e.target.closest('.edit-service-btn');
         const deleteBtn = e.target.closest('.delete-service-btn');
         const saveBtn = e.target.closest('#save-service-btn');

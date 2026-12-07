@@ -5,6 +5,7 @@ import { slugify } from '../dom-helpers.js';
 import { updatePageMetadata, calculateServicePrice, showNotification } from '../lib/utils.js';
 import { getEligibleCoupons } from '../lib/coupons.js';
 import * as analytics from '../analytics.js';
+import { getRouteSeoConfig } from '../lib/seo.js';
 
 const SEGMENT = 'Our Products';
 const STORE_PATH = '/services/our-products';
@@ -32,10 +33,8 @@ export const renderProductsComingSoonPage = () => {
     const container = document.getElementById('our-products-content');
     if (!container) return;
 
-    updatePageMetadata(
-        'Our Products (Coming Soon) | A Big Engine',
-        'A curated selection of premium car accessories and essentials is coming soon. Enhance your vehicle with the best products, installed at your doorstep.'
-    );
+    const seo = getRouteSeoConfig(STORE_PATH, window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
 
     container.innerHTML = `
         <div class="empty-state-view" style="padding-top: 50px;">
@@ -162,8 +161,8 @@ const heroHtml = () => {
     if (banners.length === 0) {
         return `
             <section class="products-intro">
-                <h1>Our Products</h1>
-                <p>Premium car accessories &amp; essentials, delivered to your doorstep.</p>
+                <h1>Car Care Products &amp; Accessories in Krishnanagar &amp; Nadia</h1>
+                <p>Genuine pH-neutral shampoos, waxes, microfiber towels &amp; automotive essentials delivered to your doorstep across Nadia.</p>
             </section>`;
     }
     const slides = banners.map((banner, i) => {
@@ -179,7 +178,7 @@ const heroHtml = () => {
             ${banners.map((_, i) => `<button type="button" class="products-hero-dot ${i === 0 ? 'active' : ''}" data-index="${i}" aria-label="Show banner ${i + 1}"></button>`).join('')}
         </div>` : '';
     return `
-        <h1 class="sr-only">Our Products</h1>
+        <h1 class="sr-only">Car Care Products &amp; Accessories in Krishnanagar &amp; Nadia</h1>
         <section class="products-hero-carousel" aria-label="Featured offers">
             <div class="products-hero-track">${slides}</div>
             ${controls}
@@ -406,9 +405,16 @@ const renderStore = () => {
             ${isHome ? heroHtml() + offersHtml() + shelvesHtml() : listingShellHtml(view)}
         </div>`;
 
+    const seo = getRouteSeoConfig(
+        isHome ? STORE_PATH : `${STORE_PATH}${window.location.search}`,
+        window.location.origin
+    );
     updatePageMetadata(
-        isHome ? 'Our Products | A Big Engine' : `${viewTitle(view)} | Our Products | A Big Engine`,
-        'Shop premium car accessories and essentials, hand-picked for quality, delivered to your doorstep in Krishnanagar.'
+        seo.title,
+        seo.description,
+        seo.imageUrl,
+        seo.structuredData,
+        STORE_PATH
     );
 
     if (isHome) {
@@ -477,10 +483,8 @@ const bindStoreEvents = (pageContainer) => {
 };
 
 export const initializeProductsPage = async () => {
-    updatePageMetadata(
-        'Our Products | A Big Engine',
-        'Shop premium car accessories and essentials, hand-picked for quality, delivered to your doorstep in Krishnanagar.'
-    );
+    const baseSeo = getRouteSeoConfig(STORE_PATH, window.location.origin);
+    updatePageMetadata(baseSeo.title, baseSeo.description, baseSeo.imageUrl, baseSeo.structuredData, STORE_PATH);
 
     const pageContainer = document.getElementById('our-products-content');
     if (!pageContainer) return;

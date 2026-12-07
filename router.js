@@ -1,7 +1,7 @@
 
 
 
-import*as state from'./state.js';import * as analytics from './analytics.js';const hideAllPages=()=>{const allContentIds=['home-content','about-us-content','all-services-content','car-wash-content','battery-replacement-content','tyre-replacement-content','car-care-content','service-detail-page-content','my-order-content','my-orders-list-content','order-details-content','payment-method-content','order-confirmation-content','legal-policies-content','servicing-content','our-products-content','spare-parts-content','my-cars-content','car-detail-content','admin-content'];allContentIds.forEach(id=>document.getElementById(id)?.classList.add('hidden'));document.getElementById('nav-back-btn')?.classList.add('hidden');};let clearPageIntervals=()=>{};let isNavigating = false;
+import*as state from'./state.js';import * as analytics from './analytics.js';import { updatePageMetadata } from './lib/utils.js';const hideAllPages=()=>{const allContentIds=['home-content','about-us-content','all-services-content','car-wash-content','battery-replacement-content','tyre-replacement-content','car-care-content','service-detail-page-content','my-order-content','my-orders-list-content','order-details-content','payment-method-content','order-confirmation-content','legal-policies-content','servicing-content','denting-painting-content','our-products-content','spare-parts-content','my-cars-content','car-detail-content','admin-content','areas-content'];allContentIds.forEach(id=>document.getElementById(id)?.classList.add('hidden'));document.getElementById('nav-back-btn')?.classList.add('hidden');};let clearPageIntervals=()=>{};let isNavigating = false;
 
 export async function showPage(pageName,serviceId,serviceSlug){
     if (isNavigating) return;
@@ -24,7 +24,7 @@ export async function showPage(pageName,serviceId,serviceSlug){
         state.setUserDetails(null);
     }
 
-    const servicePages=['services','car-wash','battery-replacement','tyre-replacement','car-care','service-detail','servicing','our-products','spare-parts'];
+    const servicePages=['services','car-wash','battery-replacement','tyre-replacement','car-care','service-detail','servicing','denting-painting','our-products','spare-parts'];
     const isHomePage=pageName==='home';
     const isAboutPage=pageName==='about-us';
     const isServicePage=servicePages.includes(pageName);
@@ -86,6 +86,10 @@ export async function showPage(pageName,serviceId,serviceSlug){
             activeContent=document.getElementById('servicing-content');
             import('./pages/servicing.js').then(servicing => servicing.initializeServicingPage());
             break;
+        case'denting-painting':
+            activeContent=document.getElementById('denting-painting-content');
+            import('./pages/dentingPainting.js').then(m => m.initializeDentingPaintingPage());
+            break;
         case'our-products':
             activeContent=document.getElementById('our-products-content');
             import('./pages/products.js').then(products => {
@@ -101,8 +105,13 @@ export async function showPage(pageName,serviceId,serviceSlug){
             activeContent=document.getElementById('service-detail-page-content');
             import('./pages/serviceDetail.js').then(serviceDetail => serviceDetail.initializeServiceDetailPage(serviceId,serviceSlug));
             break;
+        case'areas':
+            activeContent=document.getElementById('areas-content');
+            import('./pages/areaLanding.js').then(m => m.initializeAreaLandingPage(serviceId));
+            break;
         case'my-order':
             activeContent=document.getElementById('my-order-content');
+            updatePageMetadata('My Cart | A Big Engine', 'Review your selected doorstep car services and checkout.');
             import('./pages/cart.js').then(cart => cart.renderOrderPage());
             break;
         case'my-orders-list':
@@ -113,34 +122,42 @@ export async function showPage(pageName,serviceId,serviceSlug){
                 return;
             }
             activeContent=document.getElementById('my-orders-list-content');
+            updatePageMetadata('My Orders | A Big Engine', 'Track your A Big Engine doorstep car service orders.');
             import('./pages/myOrders.js').then(myOrders => myOrders.renderMyOrdersListPage());
             break;
         case'order-details':
             activeContent=document.getElementById('order-details-content');
+            updatePageMetadata('Order Details | A Big Engine', 'Confirm your address and schedule slot for doorstep service.');
             import('./pages/checkout.js').then(checkout1 => checkout1.renderOrderDetailsPage());
             break;
         case'payment-method':
             activeContent=document.getElementById('payment-method-content');
+            updatePageMetadata('Payment Method | A Big Engine', 'Choose your payment option for A Big Engine services.');
             import('./pages/checkout.js').then(checkout2 => checkout2.renderPaymentMethodPage());
             break;
         case'order-confirmation':
             activeContent=document.getElementById('order-confirmation-content');
+            updatePageMetadata('Order Confirmed | A Big Engine', 'Your doorstep car service booking is confirmed.');
             import('./pages/checkout.js').then(checkout3 => checkout3.renderOrderConfirmationPage());
             break;
         case'legal-policies':
             activeContent=document.getElementById('legal-policies-content');
+            updatePageMetadata('Legal Policies | A Big Engine', 'Terms, Privacy Policy, and Refund Policy for A Big Engine.');
             import('./pages/legal.js').then(legal => legal.renderLegalPoliciesPage());
             break;
         case'my-cars':
             activeContent=document.getElementById('my-cars-content');
+            updatePageMetadata('My Garage | A Big Engine', 'Manage your saved cars for instant doorstep pricing.');
             import('./pages/myCars.js').then(m => m.renderMyCarsPage());
             break;
         case'car-detail':
             activeContent=document.getElementById('car-detail-content');
+            updatePageMetadata('Car Details | A Big Engine', 'View vehicle details and tailored car care packages.');
             import('./pages/carDetail.js').then(m => m.renderCarDetailPage());
             break;
         case'admin':
             activeContent=document.getElementById('admin-content');
+            updatePageMetadata('Admin Dashboard | A Big Engine', 'Admin management console.');
             import('./pages/admin.js').then(m => m.renderAdminPage());
             break;
         default:
@@ -195,6 +212,7 @@ export async function handleNavigation(){
         const page=segments[0];
         switch(page){
             case'home':case'about-us':case'my-order':case'my-orders-list':case'order-details':case'payment-method':case'order-confirmation':case'legal-policies':case'my-cars':case'car-detail':case'admin':route=page;break;
+            case'areas':route='areas';params=[segments[1]||''];break;
             case'services':if(segments.length===1){route='services';}else if(segments.length===2){route=segments[1];}else if(segments.length===3){route='service-detail';params=[segments[1],segments[2]];}else{route='services';}
 break;
             default:route='home';break;

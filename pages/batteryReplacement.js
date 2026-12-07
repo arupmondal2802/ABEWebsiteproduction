@@ -4,20 +4,33 @@ import * as state from '../state.js';
 import * as api from '../api.js';
 import { updatePageMetadata } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
+import {
+    CATEGORY_FAQS,
+    getRouteSeoConfig,
+    renderBreadcrumbsHtml,
+    renderFaqSectionHtml,
+} from '../lib/seo.js';
 
+const BATTERY_BREADCRUMBS = [
+    { name: 'Home', path: '/' },
+    { name: 'Services', path: '/services' },
+    { name: 'Battery Replacement', path: '/services/battery-replacement' },
+];
 
 // --- START: Server-Side String Rendering ---
 export const renderBatteryReplacementPageToString = (data) => {
     const { services } = data;
     const servicesHtml = services.length > 0
         ? services.map(service => createBatteryProductCardToString(service)).join('')
-        : ''; // Render empty on server to allow client-side skeletons
+        : '';
 
     return `
-        <h1>Battery Replacement</h1>
+        ${renderBreadcrumbsHtml(BATTERY_BREADCRUMBS)}
+        <h1>Doorstep Car Battery Replacement &amp; Jumpstart in Krishnanagar &amp; Nadia</h1>
         <div class="service-packages-grid">
             ${servicesHtml}
         </div>
+        ${renderFaqSectionHtml('Car Battery Replacement FAQs', CATEGORY_FAQS['battery-replacement'])}
     `;
 };
 // --- END: Server-Side String Rendering ---
@@ -25,20 +38,19 @@ export const renderBatteryReplacementPageToString = (data) => {
 
 // --- START: Client-Side Initialization & Interactivity ---
 export const initializeBatteryReplacementPage = async () => {
-    updatePageMetadata(
-        'Doorstep Battery Replacement | A Big Engine',
-        'Get professional, reliable car battery replacement services delivered right to your doorstep in Krishnanagar. Fast, convenient, and hassle-free.'
-    );
+    const seo = getRouteSeoConfig('/services/battery-replacement', window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
 
     const pageContainer = document.getElementById('battery-replacement-content');
     if (!pageContainer) return;
 
-    // Always show skeletons on initialization before fetching data
     pageContainer.innerHTML = `
-        <h1>Battery Replacement</h1>
+        ${renderBreadcrumbsHtml(BATTERY_BREADCRUMBS)}
+        <h1>Doorstep Car Battery Replacement &amp; Jumpstart in Krishnanagar &amp; Nadia</h1>
         <div class="service-packages-grid">
             ${Array(6).fill(createSkeletonCardHTML()).join('')}
         </div>
+        ${renderFaqSectionHtml('Car Battery Replacement FAQs', CATEGORY_FAQS['battery-replacement'])}
     `;
 
     const listContainer = pageContainer.querySelector('.service-packages-grid');
@@ -49,7 +61,6 @@ export const initializeBatteryReplacementPage = async () => {
         try {
             const newServices = await api.fetchServicesByCategory(category);
             state.setServices(newServices);
-            // Retrieve processed services (with slugs) from state to ensure correct links
             batteryServices = state.services.filter(s => s.segment?.trim().toLowerCase() === category.toLowerCase());
         } catch (err) {
             console.error(`Failed to fetch ${category} services:`, err);

@@ -1,7 +1,7 @@
 
 import * as state from '../state.js';
 import { setAsyncImage, slugify } from '../dom-helpers.js';
-import { calculateServicePrice } from '../lib/utils.js';
+import { calculateServicePrice, isServicePriceHidden } from '../lib/utils.js';
 
 const dailySparkFeatures = [
     { title: 'Foam Wash', description: 'Application of pH-neutral foam to gently lift dirt.', imageUrl: 'https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Services/Car%20washing%20Images/Car%20washing%20service%20steps/Exterior%20Foam%20Wash.jpg' },
@@ -137,6 +137,14 @@ export function renderReviewsList(reviews) {
 }
 
 export const createPriceDisplay = (service) => {
+    if (isServicePriceHidden(service)) {
+        return {
+            html: '<div class="price-container service-price-locked"><span class="locked-price-label"><i class="fas fa-lock" aria-hidden="true"></i> Verify mobile to view price</span></div>',
+            discount: 0,
+            locked: true,
+        };
+    }
+
     const { price, mrp, isStartingPrice, convenienceFee } = calculateServicePrice(service);
 
     const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
@@ -219,8 +227,14 @@ const generateServiceCardContent = (service, isGrid = false) => {
 
     const serviceSegment = service.segment?.trim().toLowerCase();
     const isCarWashOrCare = serviceSegment === 'car wash' || serviceSegment === 'car care';
-    
-    const actionsHtml = isCarWashOrCare ? `
+    const priceHidden = isServicePriceHidden(service);
+
+    const actionsHtml = priceHidden ? `
+        <div class="product-actions">
+            <a href="${serviceUrl}" data-nav-link class="add-to-cart-btn" style="text-decoration: none;">View Details</a>
+            <button type="button" class="buy-now-btn get-prices-btn" data-id="${service.id}">Get Prices</button>
+        </div>
+    ` : (isCarWashOrCare ? `
         <div class="product-actions">
             <a href="${serviceUrl}" data-nav-link class="add-to-cart-btn" style="text-decoration: none;">View Details</a>
             <button class="buy-now-btn" data-id="${service.id}">Book Now</button>
@@ -230,7 +244,7 @@ const generateServiceCardContent = (service, isGrid = false) => {
             <button class="add-to-cart-btn" data-id="${service.id}">Add to Cart</button>
             <button class="buy-now-btn" data-id="${service.id}">Buy Now</button>
         </div>
-    `;
+    `);
 
     return {
         mediaHtml,
@@ -494,31 +508,36 @@ export const createServiceGridCard = (service) => {
         mediaHtml = `<div class="service-card-thumb-empty"><i class="fas fa-car-alt"></i></div>`;
     }
 
-    const { price, mrp, isStartingPrice } = calculateServicePrice(service);
-    const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
-    const selectedVariant = selectedCarInfo?.selectedVariant;
-    const serviceSegment = service.segment?.toLowerCase();
-    const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
-
+    const priceHidden = isServicePriceHidden(service);
     let priceRowHtml = '';
-    if (price === 0 && isDynamicPriceService && !selectedVariant) {
-        priceRowHtml = `<span class="service-card-price">Select Car for Price</span>`;
-    } else if (price === 0) {
-        priceRowHtml = `<span class="service-card-price">Price on request</span>`;
+    if (priceHidden) {
+        priceRowHtml = `<span class="service-card-price service-price-locked-text"><i class="fas fa-lock" aria-hidden="true"></i> Verify mobile for price</span>`;
     } else {
-        const numericPrice = price;
-        const numericMrp = mrp || 0;
-        const priceLabel = isStartingPrice ? 'From ' : '';
-        let discount = 0;
-        if (numericMrp > numericPrice) {
-            discount = Math.round(((numericMrp - numericPrice) / numericMrp) * 100);
-        }
+        const { price, mrp, isStartingPrice } = calculateServicePrice(service);
+        const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+        const selectedVariant = selectedCarInfo?.selectedVariant;
+        const serviceSegment = service.segment?.toLowerCase();
+        const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
 
-        priceRowHtml = `
-            <span class="service-card-price">${priceLabel}₹${numericPrice.toLocaleString('en-IN')}</span>
-            ${numericMrp > numericPrice ? `<del class="service-card-mrp">₹${numericMrp.toLocaleString('en-IN')}</del>` : ''}
-            ${discount > 0 ? `<span class="service-card-discount-badge">${discount}% OFF</span>` : ''}
-        `;
+        if (price === 0 && isDynamicPriceService && !selectedVariant) {
+            priceRowHtml = `<span class="service-card-price">Select Car for Price</span>`;
+        } else if (price === 0) {
+            priceRowHtml = `<span class="service-card-price">Price on request</span>`;
+        } else {
+            const numericPrice = price;
+            const numericMrp = mrp || 0;
+            const priceLabel = isStartingPrice ? 'From ' : '';
+            let discount = 0;
+            if (numericMrp > numericPrice) {
+                discount = Math.round(((numericMrp - numericPrice) / numericMrp) * 100);
+            }
+
+            priceRowHtml = `
+                <span class="service-card-price">${priceLabel}₹${numericPrice.toLocaleString('en-IN')}</span>
+                ${numericMrp > numericPrice ? `<del class="service-card-mrp">₹${numericMrp.toLocaleString('en-IN')}</del>` : ''}
+                ${discount > 0 ? `<span class="service-card-discount-badge">${discount}% OFF</span>` : ''}
+            `;
+        }
     }
 
     card.innerHTML = `
@@ -548,7 +567,9 @@ export const createServiceGridCard = (service) => {
 
         <div class="service-card-actions">
             <a href="${serviceUrl}" data-nav-link class="service-btn-details">View Details</a>
-            <button type="button" class="service-btn-book buy-now-btn" data-id="${service.id}">Book Now</button>
+            ${priceHidden
+                ? `<button type="button" class="service-btn-book get-prices-btn" data-id="${service.id}">Get Prices</button>`
+                : `<button type="button" class="service-btn-book buy-now-btn" data-id="${service.id}">Book Now</button>`}
         </div>
     `;
 
@@ -586,31 +607,36 @@ export const createServiceGridCardToString = (service) => {
         mediaHtml = `<div class="service-card-thumb-empty"><i class="fas fa-car-alt"></i></div>`;
     }
 
-    const { price, mrp, isStartingPrice } = calculateServicePrice(service);
-    const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
-    const selectedVariant = selectedCarInfo?.selectedVariant;
-    const serviceSegment = service.segment?.toLowerCase();
-    const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
-
+    const priceHidden = isServicePriceHidden(service);
     let priceRowHtml = '';
-    if (price === 0 && isDynamicPriceService && !selectedVariant) {
-        priceRowHtml = `<span class="service-card-price">Select Car for Price</span>`;
-    } else if (price === 0) {
-        priceRowHtml = `<span class="service-card-price">Price on request</span>`;
+    if (priceHidden) {
+        priceRowHtml = `<span class="service-card-price service-price-locked-text"><i class="fas fa-lock" aria-hidden="true"></i> Verify mobile for price</span>`;
     } else {
-        const numericPrice = price;
-        const numericMrp = mrp || 0;
-        const priceLabel = isStartingPrice ? 'From ' : '';
-        let discount = 0;
-        if (numericMrp > numericPrice) {
-            discount = Math.round(((numericMrp - numericPrice) / numericMrp) * 100);
-        }
+        const { price, mrp, isStartingPrice } = calculateServicePrice(service);
+        const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+        const selectedVariant = selectedCarInfo?.selectedVariant;
+        const serviceSegment = service.segment?.toLowerCase();
+        const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
 
-        priceRowHtml = `
-            <span class="service-card-price">${priceLabel}₹${numericPrice.toLocaleString('en-IN')}</span>
-            ${numericMrp > numericPrice ? `<del class="service-card-mrp">₹${numericMrp.toLocaleString('en-IN')}</del>` : ''}
-            ${discount > 0 ? `<span class="service-card-discount-badge">${discount}% OFF</span>` : ''}
-        `;
+        if (price === 0 && isDynamicPriceService && !selectedVariant) {
+            priceRowHtml = `<span class="service-card-price">Select Car for Price</span>`;
+        } else if (price === 0) {
+            priceRowHtml = `<span class="service-card-price">Price on request</span>`;
+        } else {
+            const numericPrice = price;
+            const numericMrp = mrp || 0;
+            const priceLabel = isStartingPrice ? 'From ' : '';
+            let discount = 0;
+            if (numericMrp > numericPrice) {
+                discount = Math.round(((numericMrp - numericPrice) / numericMrp) * 100);
+            }
+
+            priceRowHtml = `
+                <span class="service-card-price">${priceLabel}₹${numericPrice.toLocaleString('en-IN')}</span>
+                ${numericMrp > numericPrice ? `<del class="service-card-mrp">₹${numericMrp.toLocaleString('en-IN')}</del>` : ''}
+                ${discount > 0 ? `<span class="service-card-discount-badge">${discount}% OFF</span>` : ''}
+            `;
+        }
     }
 
     return `
@@ -641,7 +667,9 @@ export const createServiceGridCardToString = (service) => {
 
         <div class="service-card-actions">
             <a href="${serviceUrl}" data-nav-link class="service-btn-details">View Details</a>
-            <button type="button" class="service-btn-book buy-now-btn" data-id="${service.id}">Book Now</button>
+            ${priceHidden
+                ? `<button type="button" class="service-btn-book get-prices-btn" data-id="${service.id}">Get Prices</button>`
+                : `<button type="button" class="service-btn-book buy-now-btn" data-id="${service.id}">Book Now</button>`}
         </div>
     </article>
     `;
@@ -724,8 +752,10 @@ export const createTyreCard = (service) => {
                      ${createPriceDisplay(service).html}
                 </div>
                 <div class="product-actions">
-                    <button class="add-to-cart-btn" data-id="${service.id}">Add to Cart</button>
-                    <button class="buy-now-btn" data-id="${service.id}">Buy Now</button>
+                    ${isServicePriceHidden(service)
+                        ? `<button type="button" class="buy-now-btn get-prices-btn" data-id="${service.id}">Get Prices</button>`
+                        : `<button class="add-to-cart-btn" data-id="${service.id}">Add to Cart</button>
+                           <button class="buy-now-btn" data-id="${service.id}">Buy Now</button>`}
                 </div>
             </div>
         </div>
@@ -806,8 +836,10 @@ export const createBatteryProductCard = (service) => {
              <div class="card-footer">
                 <div class="price-container">${priceInfo.html}</div>
                 <div class="product-actions">
-                    <button class="add-to-cart-btn" data-id="${service.id}">Add to Cart</button>
-                    <button class="buy-now-btn" data-id="${service.id}">Buy Now</button>
+                    ${isServicePriceHidden(service)
+                        ? `<button type="button" class="buy-now-btn get-prices-btn" data-id="${service.id}">Get Prices</button>`
+                        : `<button class="add-to-cart-btn" data-id="${service.id}">Add to Cart</button>
+                           <button class="buy-now-btn" data-id="${service.id}">Buy Now</button>`}
                 </div>
             </div>
         </div>

@@ -84,8 +84,9 @@ export const renderPaginatedServiceList = (pageId, listSelector, services, cardC
     oldPagination?.remove();
 
     const paginationHtml = createPaginationControls(category, services.length, currentPage);
-    const mainElement = pageContainer.querySelector('main') || pageContainer;
-    mainElement.insertAdjacentHTML('beforeend', paginationHtml);
+    if (paginationHtml) {
+        listContainer.insertAdjacentHTML('afterend', paginationHtml);
+    }
 };
 
 

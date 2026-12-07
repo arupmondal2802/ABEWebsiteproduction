@@ -241,7 +241,7 @@ const getBookingCounts = async (env, url) => {
     .where(and(
       eq(schema.orders.hubId, hubId),
       eq(schema.orders.bookingDate, date),
-      ne(schema.orders.status, 'cancelled'),
+      rawSql`lower(${schema.orders.status}) <> 'cancelled'`,
     ))
     .groupBy(schema.orders.bookingTime);
   const counts = {};
@@ -389,7 +389,7 @@ const saveOrders = async (request, env, session) => {
             eq(schema.orders.hubId, hubId),
             eq(schema.orders.bookingDate, bookingDate),
             eq(schema.orders.bookingTime, bookingTime),
-            ne(schema.orders.status, 'cancelled'),
+            rawSql`lower(${schema.orders.status}) <> 'cancelled'`,
           ));
           const existingCount = existingRows[0]?.count || 0;
           if (existingCount + newSlotCounts[key] > capacity) {
@@ -434,25 +434,56 @@ const saveOrders = async (request, env, session) => {
   return ok({ message: 'Orders saved successfully.' });
 };
 
+const ALLOWED_ORDER_STATUSES = [
+  'Placed',
+  'Paid',
+  'Confirmed',
+  'Assigned',
+  'In Progress',
+  'Delivered',
+  'Completed',
+  'Cancelled',
+];
+
+const getOrders = async (env) => {
+  const rows = await db(env).select().from(schema.orders).orderBy(desc(schema.orders.orderDate), desc(schema.orders.id)).limit(1000);
+  return ok({ orders: rows.map(orderRowToOrder) });
+};
+
 const updateOrderStatus = async (request, env, orderId) => {
   const body = await request.json();
-  if (!body.status) return json({ status: 'error', message: 'status is required.' }, 400);
+  const nextStatus = String(body.status || '').trim();
+  if (!nextStatus) return json({ status: 'error', message: 'status is required.' }, 400);
+  if (!ALLOWED_ORDER_STATUSES.includes(nextStatus)) {
+    return json({ status: 'error', message: `Invalid status "${nextStatus}".` }, 400);
+  }
   // Updates every line item sharing this order_id (the old Apps Script only patched the first
   // matching row, silently leaving other line items in a multi-item order stale — fixed here
   // since nothing depends on the old behavior; see plan notes).
-  const rows = await db(env).update(schema.orders).set({ status: body.status })
+  const rows = await db(env).update(schema.orders).set({ status: nextStatus })
     .where(eq(schema.orders.orderId, orderId)).returning({ id: schema.orders.id });
   if (rows.length === 0) return json({ status: 'error', message: `Order with ID ${orderId} not found.` }, 404);
-  return ok({ message: 'Order status updated successfully.' });
+  return ok({ message: 'Order status updated successfully.', orderId, orderStatus: nextStatus });
 };
 
 // ---- Enquiries ----
 
+const getEnquiries = async (env) => {
+  const rows = await db(env).select().from(schema.enquiries).orderBy(desc(schema.enquiries.createdAt)).limit(500);
+  return ok({ enquiries: rows });
+};
+
 const saveEnquiry = async (request, env) => {
   const body = await request.json();
-  const { name, mobile, car, address, service } = body;
-  if (!name || !mobile) return json({ status: 'error', message: 'Cannot save enquiry without name and mobile number.' }, 400);
-  await db(env).insert(schema.enquiries).values({ name, mobile, car: car || '', address: address || '', service: service || '' });
+  const name = String(body.name || '').trim().slice(0, 200);
+  const mobile = String(body.mobile || '').replace(/\D/g, '').slice(-10);
+  const car = String(body.car || '').trim().slice(0, 200);
+  const address = String(body.address || '').trim().slice(0, 400);
+  const service = String(body.service || '').trim().slice(0, 200);
+  if (!name || mobile.length !== 10) {
+    return json({ status: 'error', message: 'Cannot save enquiry without name and valid 10-digit mobile number.' }, 400);
+  }
+  await db(env).insert(schema.enquiries).values({ name, mobile, car, address, service });
   return ok({ message: 'Enquiry saved successfully.' });
 };
 
@@ -493,10 +524,14 @@ export async function handleUserDataRoute(request, env, url) {
       if (method === 'PUT') return withCustomer(saveProfile)(request, env);
     }
     if (resource === 'orders') {
+      if (method === 'GET' && !id) return withAdmin(getOrders)(request, env);
       if (method === 'POST' && !id) return withCustomer(saveOrders)(request, env);
       if (method === 'PATCH' && id && sub === 'status') return withAdmin(updateOrderStatus)(request, env, id);
     }
-    if (resource === 'enquiries' && method === 'POST') return saveEnquiry(request, env);
+    if (resource === 'enquiries') {
+      if (method === 'GET' && !id) return withAdmin(getEnquiries)(request, env);
+      if (method === 'POST' && !id) return saveEnquiry(request, env);
+    }
 
     return notFound();
   } catch (err) {

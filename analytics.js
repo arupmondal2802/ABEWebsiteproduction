@@ -88,6 +88,19 @@ export const trackViewItem = (service) => {
     });
 };
 
+export const trackShare = (service, method = 'web_share') => {
+    if (!service || typeof window === 'undefined') return;
+    const seg = String(service.segment || '').trim().toLowerCase();
+    const contentType = seg === 'our products' || seg === 'products' ? 'product' : 'service';
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+        event: 'share',
+        method,
+        content_type: contentType,
+        item_id: service.id
+    });
+};
+
 export const trackAddToCart = (service, quantity, addons = []) => {
     const item = transformServiceToAnalyticsItem(service, quantity, addons);
     if (!item) return;

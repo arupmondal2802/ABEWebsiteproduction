@@ -3,10 +3,12 @@ import { setButtonLoadingState } from '../dom-helpers.js';
 import { loadLeaflet } from '../lib/leaflet.js';
 import { ADDON_PRODUCTS } from '../lib/addonProducts.js';
 import * as api from '../api.js';
-import { renderServicesSection, loadServicesData, bindServicesListeners } from './adminServices.js';
+import { renderServicesSection, loadServicesData, bindServicesListeners, setAdminStorageMode } from './adminServices.js';
 import { renderHomepageContentSection, loadHomepageContentData, bindHomepageContentListeners } from './adminHomepageContent.js';
 import { renderCarDatabaseSection, loadCarDatabaseData, bindCarDatabaseListeners } from './adminCarDatabase.js';
 import { renderProductCategoriesSection, loadProductCategoriesData, bindProductCategoriesListeners } from './adminProductCategories.js';
+import { renderLeadsSection, loadLeadsData, bindLeadsListeners } from './adminLeads.js';
+import { renderOrdersSection, loadOrdersData, bindOrdersListeners } from './adminOrders.js';
 
 const DEFAULT_TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM'];
 const DEFAULT_HUB_COORDS = { lat: 23.4063, lon: 88.5022 }; // Krishnanagar - matches the site's existing default location
@@ -38,6 +40,12 @@ const NAV_GROUPS = [
         { id: 'products', label: 'Products', icon: 'fa-shopping-bag' },
         { id: 'product-categories', label: 'Product Categories', icon: 'fa-layer-group' },
         { id: 'cars', label: 'Car Database', icon: 'fa-car' },
+    ] },
+    { label: 'Orders & Bookings', items: [
+        { id: 'orders', label: 'Booked Orders', icon: 'fa-receipt' },
+    ] },
+    { label: 'Leads & Enquiries', items: [
+        { id: 'leads', label: 'Customer Leads', icon: 'fa-user-check' },
     ] },
     { label: 'Homepage', items: [
         { id: 'homepage', label: 'Reels, Testimonials & Banners', icon: 'fa-house' },
@@ -762,6 +770,8 @@ const loadAdminData = async () => {
     await loadServicesData();
     await loadHomepageContentData();
     await loadCarDatabaseData();
+    await loadOrdersData(hubsCache);
+    await loadLeadsData();
 };
 
 const sectionStyle = (id) => activeSection === id ? '' : 'display:none';
@@ -895,6 +905,14 @@ const renderDashboard = (container) => {
                         ${renderCarDatabaseSection()}
                     </div>
 
+                    <div class="admin-section" data-section="orders" style="${sectionStyle('orders')}">
+                        ${renderOrdersSection()}
+                    </div>
+
+                    <div class="admin-section" data-section="leads" style="${sectionStyle('leads')}">
+                        ${renderLeadsSection()}
+                    </div>
+
                     <div class="admin-section" data-section="account" style="${sectionStyle('account')}">
                         ${renderChangePasswordForm()}
                     </div>
@@ -914,6 +932,8 @@ const renderDashboard = (container) => {
     bindProductCategoriesListeners(container);
     bindHomepageContentListeners(container);
     bindCarDatabaseListeners(container);
+    bindOrdersListeners(container);
+    bindLeadsListeners(container);
 
     // Account: Change Password
     container.addEventListener('click', (e) => {
@@ -1105,6 +1125,49 @@ const renderDashboard = (container) => {
 // There's no more client-side "first-time setup" — the admin password is provisioned once as a
 // server secret (see scripts/hash-admin-password.mjs), so only a login form is needed here.
 
+const renderSetupView = (container) => {
+    container.innerHTML = `
+        <div class="admin-auth-wrap">
+            <div class="admin-auth-card">
+                <div class="admin-auth-icon"><i class="fas fa-key"></i></div>
+                <h2>Set Admin Password</h2>
+                <p style="font-size:13px;color:var(--text-secondary);text-align:center;margin-top:8px">Connected to Neon PostgreSQL. Create your admin panel password (at least 8 characters) to continue.</p>
+                <div class="form-group" style="margin-top:16px">
+                    <label>New Admin Password</label>
+                    <input type="password" id="setup-pw" class="form-group-input" placeholder="Minimum 8 characters">
+                </div>
+                <div class="form-group" style="margin-top:12px">
+                    <label>Confirm Password</label>
+                    <input type="password" id="setup-pw-confirm" class="form-group-input" placeholder="Re-enter password">
+                </div>
+                <button class="auth-btn" id="setup-pw-btn" style="margin-top:14px">Save &amp; Enter Admin</button>
+                <div id="setup-msg" style="margin-top:12px;font-size:14px;text-align:center"></div>
+            </div>
+        </div>`;
+
+    const doSetup = async () => {
+        const pw = document.getElementById('setup-pw')?.value || '';
+        const confirmPw = document.getElementById('setup-pw-confirm')?.value || '';
+        const msg = document.getElementById('setup-msg');
+        const btn = document.getElementById('setup-pw-btn');
+        if (pw.length < 8) { msg.textContent = 'Password must be at least 8 characters.'; msg.style.color = '#ef4444'; return; }
+        if (pw !== confirmPw) { msg.textContent = 'Passwords do not match.'; msg.style.color = '#ef4444'; return; }
+        setButtonLoadingState(btn, true);
+        const result = await api.setupAdminPassword(pw);
+        setButtonLoadingState(btn, false);
+        if (result.success) {
+            if (result.storage) setAdminStorageMode(result.storage);
+            renderAdminPage();
+        } else {
+            msg.textContent = result.message || 'Failed to save admin password.';
+            msg.style.color = '#ef4444';
+        }
+    };
+
+    document.getElementById('setup-pw-btn')?.addEventListener('click', doSetup);
+    document.getElementById('setup-pw-confirm')?.addEventListener('keydown', e => { if (e.key === 'Enter') doSetup(); });
+};
+
 const renderLoginView = (container) => {
     container.innerHTML = `
         <div class="admin-auth-wrap">
@@ -1129,6 +1192,7 @@ const renderLoginView = (container) => {
         const result = await api.adminLogin(pw);
         setButtonLoadingState(btn, false);
         if (result.success) {
+            if (result.storage) setAdminStorageMode(result.storage);
             renderAdminPage();
         } else {
             msg.textContent = result.message || 'Incorrect password.';
@@ -1147,11 +1211,14 @@ export const renderAdminPage = async () => {
     const container = document.getElementById('admin-content');
     if (!container) return;
 
-    // The real session lives in an httpOnly cookie this page's JS can't read, so whether we're
-    // logged in has to be asked of the server — there's no client-side flag left to trust.
-    const loggedIn = await api.adminCheckSession();
-    if (loggedIn) {
+    // Ask the server for current session status + configured DB storage backend.
+    const status = await api.adminCheckSessionStatus();
+    setAdminStorageMode(status.storage || 'unknown');
+
+    if (status.authenticated) {
         renderDashboard(container);
+    } else if (status.needsSetup) {
+        renderSetupView(container);
     } else {
         renderLoginView(container);
     }

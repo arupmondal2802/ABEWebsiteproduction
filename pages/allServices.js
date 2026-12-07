@@ -5,12 +5,20 @@ import * as api from '../api.js';
 import { updatePageMetadata, calculateServicePrice } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
 import { slugify } from '../dom-helpers.js';
+import {
+    CATEGORY_FAQS,
+    getRouteSeoConfig,
+    renderBreadcrumbsHtml,
+    renderServiceableAreasSectionHtml,
+    renderFaqSectionHtml,
+} from '../lib/seo.js';
 
 const CATEGORIES = [
     { id: 'all', label: 'All Services', icon: 'fas fa-th-large' },
     { id: 'car wash', label: 'Washing & Detailing', icon: 'fas fa-soap' },
     { id: 'servicing', label: 'Car Servicing & Repair', icon: 'fas fa-tools' },
     { id: 'car care', label: 'Ceramic & Polishing', icon: 'fas fa-shield-alt' },
+    { id: 'denting & painting', label: 'Denting & Painting', icon: 'fas fa-spray-can' },
     { id: 'tyre replacement', label: 'Tyre & Wheel Care', icon: 'fas fa-dharmachakra' },
     { id: 'battery replacement', label: 'Battery & Jumpstart', icon: 'fas fa-car-battery' }
 ];
@@ -55,9 +63,13 @@ export const renderAllServicesPageToString = (data) => {
     `).join('');
 
     return `
+        ${renderBreadcrumbsHtml([
+            { name: 'Home', path: '/' },
+            { name: 'All Services', path: '/services' },
+        ])}
         <div class="all-services-header">
-            <h1>All Doorstep Services</h1>
-            <p class="all-services-subtitle">Certified automotive care delivered directly to your home or office in Krishnanagar.</p>
+            <h1>All Doorstep Car Services in Krishnanagar &amp; Nadia</h1>
+            <p class="all-services-subtitle">Certified automotive care delivered to your home or office across Krishnanagar, Ranaghat, Santipur, Kalyani &amp; Nadia.</p>
         </div>
         <div class="all-services-controls">
             <div class="all-services-pills" id="all-services-category-pills">
@@ -74,8 +86,7 @@ export const renderAllServicesPageToString = (data) => {
                 <label for="all-services-sort-select">Sort by:</label>
                 <select id="all-services-sort-select">
                     <option value="popular">Most Popular</option>
-                    <option value="price-asc">Price: Low to High</option>
-                    <option value="price-desc">Price: High to Low</option>
+                    ${state.isLoggedIn ? '<option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option>' : ''}
                     <option value="title">Name (A-Z)</option>
                 </select>
             </div>
@@ -83,16 +94,16 @@ export const renderAllServicesPageToString = (data) => {
         <div class="service-packages-grid" id="all-services-grid">
             ${cardsHtml}
         </div>
+        ${renderServiceableAreasSectionHtml()}
+        ${renderFaqSectionHtml('Frequently Asked Questions', CATEGORY_FAQS.home)}
     `;
 };
 // --- END: Server-Side String Rendering ---
 
 // --- START: Client-Side Interactive Initialization ---
 export const initializeAllServicesPage = async () => {
-    updatePageMetadata(
-        'All Doorstep Car Services in Krishnanagar | A Big Engine',
-        'Explore all professional doorstep car services from A Big Engine. Car washing, periodic maintenance, ceramic detailing, tyre replacement, and battery installation.'
-    );
+    const seo = getRouteSeoConfig('/services', window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
 
     const pageContainer = document.getElementById('all-services-content');
     if (!pageContainer) return;
@@ -102,9 +113,13 @@ export const initializeAllServicesPage = async () => {
     // Initial render of page structure if empty
     if (!pageContainer.querySelector('#all-services-grid')) {
         pageContainer.innerHTML = `
+            ${renderBreadcrumbsHtml([
+                { name: 'Home', path: '/' },
+                { name: 'All Services', path: '/services' },
+            ])}
             <div class="all-services-header">
-                <h1>All Doorstep Services</h1>
-                <p class="all-services-subtitle">Certified automotive care delivered directly to your home or office in Krishnanagar.</p>
+                <h1>All Doorstep Car Services in Krishnanagar &amp; Nadia</h1>
+                <p class="all-services-subtitle">Certified automotive care delivered to your home or office across Krishnanagar, Ranaghat, Santipur, Kalyani &amp; Nadia.</p>
             </div>
             <div class="all-services-controls">
                 <div class="all-services-pills" id="all-services-category-pills"></div>
@@ -119,13 +134,14 @@ export const initializeAllServicesPage = async () => {
                     <label for="all-services-sort-select">Sort by:</label>
                     <select id="all-services-sort-select">
                         <option value="popular">Most Popular</option>
-                        <option value="price-asc">Price: Low to High</option>
-                        <option value="price-desc">Price: High to Low</option>
+                        ${state.isLoggedIn ? '<option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option>' : ''}
                         <option value="title">Name (A-Z)</option>
                     </select>
                 </div>
             </div>
             <div class="service-packages-grid" id="all-services-grid"></div>
+            ${renderServiceableAreasSectionHtml()}
+            ${renderFaqSectionHtml('Frequently Asked Questions', CATEGORY_FAQS.home)}
         `;
     }
 
@@ -168,7 +184,15 @@ export const initializeAllServicesPage = async () => {
     }
 
     // Sort select handler
+    if (!state.isLoggedIn && (currentSort === 'price-asc' || currentSort === 'price-desc')) {
+        currentSort = 'popular';
+    }
     if (sortSelect) {
+        sortSelect.innerHTML = `
+            <option value="popular">Most Popular</option>
+            ${state.isLoggedIn ? '<option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option>' : ''}
+            <option value="title">Name (A-Z)</option>
+        `;
         sortSelect.value = currentSort;
         sortSelect.addEventListener('change', (e) => {
             currentSort = e.target.value;
@@ -198,7 +222,11 @@ export const initializeAllServicesPage = async () => {
             // Category filter
             if (currentCategory !== 'all') {
                 const seg = (s.segment || '').toLowerCase().trim();
-                if (seg !== currentCategory) return false;
+                if (currentCategory === 'denting & painting') {
+                    if (!['denting & painting', 'denting painting', 'denting and painting'].includes(seg)) return false;
+                } else if (seg !== currentCategory) {
+                    return false;
+                }
             }
             // Search filter
             if (searchQuery) {

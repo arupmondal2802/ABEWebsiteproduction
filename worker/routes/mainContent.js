@@ -2,6 +2,7 @@ import { eq, asc, sql as rawSql } from 'drizzle-orm';
 import { db, schema } from '../db.js';
 import { requireAdminSession } from '../auth.js';
 import { HOMEPAGE_BANNERS } from '../../lib/productsCatalog.js';
+import { MAX_BULK_SERVICES_ROWS, normalizeBulkServicePayloadItem } from '../../lib/csvServices.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -151,46 +152,148 @@ const getServicesByCategory = async (env, category) => {
   return ok({ services: rows.map(serviceRowToService) });
 };
 
+const toServiceDbValues = (service, existingDate = new Date()) => ({
+  id: service.id,
+  segment: service.segment || '',
+  productCategoryId: service.productCategoryId === undefined ? undefined : (Number(service.productCategoryId) || null),
+  title: service.title || '',
+  description: service.description || '',
+  tagline: service.tagline || '',
+  estimatedTime: service.estimatedTime || '',
+  promoText: service.promoText || '',
+  price: service.price !== undefined && service.price !== null ? String(service.price) : null,
+  mrp: service.mrp ?? null,
+  sizePricing: service.sizePricing ?? null,
+  imageUrls: Array.isArray(service.imageUrls) ? service.imageUrls : [],
+  galleryUrls: Array.isArray(service.galleryUrls) ? service.galleryUrls : [],
+  features: Array.isArray(service.features) ? service.features : [],
+  includedFeatures: Array.isArray(service.includedFeatures) ? service.includedFeatures : [],
+  specifications: service.specifications || {},
+  addons: Array.isArray(service.addons) ? service.addons : [],
+  isAddon: service.isAddon === undefined ? undefined : !!service.isAddon,
+  comparisonTable: service.comparisonTable ?? null,
+  faqs: service.faqs ?? null,
+  tyreBrand: service.tyre_brand || null,
+  tyreModel: service.tyre_model || null,
+  tyreWidth: service.tyre_width || null,
+  tyreProfile: service.tyre_profile || null,
+  tyreRadius: service.tyre_radius || null,
+  tyreLoadIndex: service.tyre_loadIndex || null,
+  tyreSpeedRating: service.tyre_speedRating || null,
+  updatedAt: existingDate,
+});
+
 const saveService = async (request, env, id) => {
+  if (!id || id === 'bulk') {
+    return json({ status: 'error', message: 'Invalid service ID.' }, 400);
+  }
+  if (!env?.DATABASE_URL) {
+    return json({ status: 'error', message: 'DATABASE_URL is not configured on the server.' }, 503);
+  }
   const body = await request.json();
-  const values = {
-    id,
-    segment: body.segment || '',
-    // Left undefined (drizzle skips it in both insert and update-set) when the client didn't send
-    // the field at all, so an older admin page can't silently wipe a product's category.
-    productCategoryId: body.productCategoryId === undefined ? undefined : (Number(body.productCategoryId) || null),
-    title: body.title || '',
-    description: body.description || '',
-    tagline: body.tagline || '',
-    estimatedTime: body.estimatedTime || '',
-    promoText: body.promoText || '',
-    price: body.price !== undefined && body.price !== null ? String(body.price) : null,
-    mrp: body.mrp ?? null,
-    sizePricing: body.sizePricing ?? null,
-    imageUrls: Array.isArray(body.imageUrls) ? body.imageUrls : [],
-    galleryUrls: Array.isArray(body.galleryUrls) ? body.galleryUrls : [],
-    features: Array.isArray(body.features) ? body.features : [],
-    includedFeatures: Array.isArray(body.includedFeatures) ? body.includedFeatures : [],
-    specifications: body.specifications || {},
-    addons: Array.isArray(body.addons) ? body.addons : [],
-    // Same as productCategoryId: skipped when not sent, so an older admin page can't un-flag an add-on.
-    isAddon: body.isAddon === undefined ? undefined : !!body.isAddon,
-    comparisonTable: body.comparisonTable ?? null,
-    faqs: body.faqs ?? null,
-    tyreBrand: body.tyre_brand || null,
-    tyreModel: body.tyre_model || null,
-    tyreWidth: body.tyre_width || null,
-    tyreProfile: body.tyre_profile || null,
-    tyreRadius: body.tyre_radius || null,
-    tyreLoadIndex: body.tyre_loadIndex || null,
-    tyreSpeedRating: body.tyre_speedRating || null,
-    updatedAt: new Date(),
-  };
+  const values = toServiceDbValues({ ...body, id });
   await db(env).insert(schema.services).values(values).onConflictDoUpdate({ target: schema.services.id, set: values });
-  return ok({ message: 'Service saved successfully.' });
+  return ok({ message: 'Service saved successfully.', storage: 'neon' });
+};
+
+const bulkSaveServices = async (request, env) => {
+  if (!env?.DATABASE_URL) {
+    return json({ status: 'error', message: 'DATABASE_URL is not configured on the server.' }, 503);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ status: 'error', message: 'Invalid JSON request body.' }, 400);
+  }
+
+  const incoming = body?.services;
+  if (!Array.isArray(incoming) || incoming.length === 0) {
+    return json({ status: 'error', message: 'services array must contain at least one item.' }, 400);
+  }
+  if (incoming.length > MAX_BULK_SERVICES_ROWS) {
+    return json({ status: 'error', message: `Bulk upload is limited to ${MAX_BULK_SERVICES_ROWS} services per request.` }, 400);
+  }
+
+  const validationErrors = [];
+  const dedupedById = new Map();
+  const now = new Date();
+
+  incoming.forEach((item, index) => {
+    const res = normalizeBulkServicePayloadItem(item, index);
+    if (!res.ok) {
+      validationErrors.push(res.error);
+      return;
+    }
+    const rowValues = toServiceDbValues(res.service, now);
+    rowValues.productCategoryId = res.service.productCategoryId ?? null;
+    rowValues.isAddon = !!res.service.isAddon;
+    dedupedById.set(rowValues.id, rowValues);
+  });
+
+  if (validationErrors.length > 0) {
+    return json({
+      status: 'error',
+      message: validationErrors[0],
+      errors: validationErrors.slice(0, 20),
+    }, 400);
+  }
+
+  const rows = Array.from(dedupedById.values());
+  const database = db(env);
+  const CHUNK_SIZE = 50;
+
+  for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + CHUNK_SIZE);
+    await database
+      .insert(schema.services)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: schema.services.id,
+        set: {
+          segment: rawSql`excluded.segment`,
+          productCategoryId: rawSql`excluded.product_category_id`,
+          title: rawSql`excluded.title`,
+          description: rawSql`excluded.description`,
+          tagline: rawSql`excluded.tagline`,
+          estimatedTime: rawSql`excluded.estimated_time`,
+          promoText: rawSql`excluded.promo_text`,
+          price: rawSql`excluded.price`,
+          mrp: rawSql`excluded.mrp`,
+          sizePricing: rawSql`excluded.size_pricing`,
+          imageUrls: rawSql`excluded.image_urls`,
+          galleryUrls: rawSql`excluded.gallery_urls`,
+          features: rawSql`excluded.features`,
+          includedFeatures: rawSql`excluded.included_features`,
+          specifications: rawSql`excluded.specifications`,
+          addons: rawSql`excluded.addons`,
+          isAddon: rawSql`excluded.is_addon`,
+          comparisonTable: rawSql`excluded.comparison_table`,
+          faqs: rawSql`excluded.faqs`,
+          tyreBrand: rawSql`excluded.tyre_brand`,
+          tyreModel: rawSql`excluded.tyre_model`,
+          tyreWidth: rawSql`excluded.tyre_width`,
+          tyreProfile: rawSql`excluded.tyre_profile`,
+          tyreRadius: rawSql`excluded.tyre_radius`,
+          tyreLoadIndex: rawSql`excluded.tyre_load_index`,
+          tyreSpeedRating: rawSql`excluded.tyre_speed_rating`,
+          updatedAt: rawSql`excluded.updated_at`,
+        },
+      });
+  }
+
+  return ok({
+    message: `Saved ${rows.length} service(s) successfully.`,
+    savedCount: rows.length,
+    ids: rows.map((r) => r.id),
+    storage: 'neon',
+  });
 };
 
 const deleteService = async (request, env, id) => {
+  if (!env?.DATABASE_URL) {
+    return json({ status: 'error', message: 'DATABASE_URL is not configured on the server.' }, 503);
+  }
   const rows = await db(env).delete(schema.services).where(eq(schema.services.id, id)).returning({ id: schema.services.id });
   if (rows.length === 0) return json({ status: 'error', message: `Service ${id} not found.` }, 404);
   return ok({ message: 'Service deleted successfully.' });
@@ -364,8 +467,9 @@ export async function handleMainContentRoute(request, env, url) {
         const category = url.searchParams.get('category');
         return category ? getServicesByCategory(env, category) : getAllServices(env);
       }
-      if (method === 'PUT' && id) return withAdmin(saveService)(request, env, id);
-      if (method === 'DELETE' && id) return withAdmin(deleteService)(request, env, id);
+      if (method === 'POST' && id === 'bulk') return withAdmin(bulkSaveServices)(request, env);
+      if (method === 'PUT' && id && id !== 'bulk') return withAdmin(saveService)(request, env, id);
+      if (method === 'DELETE' && id && id !== 'bulk') return withAdmin(deleteService)(request, env, id);
     }
 
     if (resource === 'car-data' && method === 'GET') return getCarData(env);

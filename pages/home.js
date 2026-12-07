@@ -3,6 +3,12 @@ import * as state from '../state.js';
 import { setAsyncImage } from '../dom-helpers.js';
 import { updatePageMetadata } from '../lib/utils.js';
 import { normalizeBannersList } from '../lib/bannerHelpers.js';
+import {
+    CATEGORY_FAQS,
+    getRouteSeoConfig,
+    renderServiceableAreasSectionHtml,
+    renderFaqSectionHtml,
+} from '../lib/seo.js';
 
 const bannerIntervals = new Map();
 const BANNER_INTERVAL_DURATION = 4000; // 4 seconds
@@ -127,70 +133,69 @@ export const renderHomePageToString = (data) => {
 
     return `
         <div id="home-content">
-            <header>
-                 <picture class="hero-image-picture">
-                    <!-- Same-origin variants (public/images/); the R2 -s/-m variants never
-                         existed (404) which broke the hero on mobile. -->
-                    <source media="(max-width: 600px)" srcset="/images/hero-800.webp" type="image/webp">
-                    <source srcset="/images/hero-1280.webp" type="image/webp">
-                    <img
-                        src="data:image/webp;base64,UklGRloCAABXRUJQVlA4IE4CAAAwDQCdASoQAAkAAQBUJaQAA3AA/u1//m73//91H/8A" 
-                        class="hero-image"
-                        alt="Car being serviced at doorstep"
-                        fetchpriority="high"
-                        loading="eager"
-                        onload="this.parentElement.classList.add('loaded')"
-                    >
-                </picture>
-                <div class="container header-container">
-                    <div class="header-left reveal-element">
-                        <h1>Next-Gen Car Care</h1>
-                        <h3>With quality, convenience, and trust!</h3>
-                        <p>Your vehicle deserves the best, and we deliver it right to your doorstep.</p>
-                        <a href="/services" class="btn" id="explore-btn" data-nav-link>Explore Services</a>
-                    </div>
-                </div>
-            </header>
-            <section class="services-section reveal-element" id="services-section">
+            <section class="services-section" id="services-section">
                 <div class="services-header-row">
                     <div class="services-header-text">
-                        <h2>Select a Service</h2>
-                        <p class="services-subtitle">mobile workshop at your doorstep</p>
+                        <h1>Doorstep Car Service &amp; Wash in Krishnanagar &amp; Nadia</h1>
+                        <p class="services-subtitle">Mobile workshop at your doorstep — onboard water &amp; power across Nadia</p>
                     </div>
                     <a href="/services" data-nav-link class="services-view-all">View All</a>
                 </div>
                 <div class="services-grid">
-                    <a href="/services/car-wash" class="service-box reveal-element" data-service="Car Wash" data-nav-link>
-                        <div class="service-box-title">Washing & Detailing</div>
+                    <a href="/services/car-wash" class="service-box" data-service="Car Wash" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Washing & Detailing</div>
+                            <p class="service-box-desc">Foam wash, vacuum &amp; interior deep clean</p>
+                        </div>
                         <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarWashing.webp" alt="Washing & Detailing" loading="lazy">
                     </a>
-                    <a href="/services/servicing" class="service-box reveal-element" data-service="Servicing" data-nav-link>
-                        <div class="service-box-title">Car Servicing & Repair</div>
+                    <a href="/services/servicing" class="service-box" data-service="Servicing" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Car Servicing & Repair</div>
+                            <p class="service-box-desc">Engine oil, filters &amp; periodic checkups</p>
+                        </div>
                         <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Servicing.webp" alt="Car Servicing & Repair" loading="lazy">
                     </a>
-                    <a href="/services/our-products" class="service-box reveal-element" data-service="Our Products" data-nav-link>
-                        <div class="service-box-title">Product & Services</div>
+                    <a href="/services/our-products" class="service-box" data-service="Our Products" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Product & Services</div>
+                            <p class="service-box-desc">Car shampoos, waxes &amp; care essentials</p>
+                        </div>
                         <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Accessories.webp" alt="Product & Services" loading="lazy">
                     </a>
-                    <a href="/services/tyre-replacement" class="service-box reveal-element" data-service="Tyre Replacement" data-nav-link>
-                        <div class="service-box-title">Tyre & Wheel Care</div>
+                    <a href="/services/tyre-replacement" class="service-box" data-service="Tyre Replacement" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Tyre & Wheel Care</div>
+                            <p class="service-box-desc">New tyres, fitting &amp; puncture repair</p>
+                        </div>
                         <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Tyrereplacement.webp" alt="Tyre & Wheel Care" loading="lazy">
                     </a>
-                    <a href="/services/battery-replacement" class="service-box reveal-element" data-service="Battery Replacement" data-nav-link>
-                        <div class="service-box-title">Battery & Jumpstart</div>
+                    <a href="/services/battery-replacement" class="service-box" data-service="Battery Replacement" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Battery & Jumpstart</div>
+                            <p class="service-box-desc">Battery health test, jumpstart &amp; swap</p>
+                        </div>
                         <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_battery%20replacement.webp" alt="Battery & Jumpstart" loading="lazy">
                     </a>
-                    <a href="/services/car-care" class="service-box reveal-element" data-service="Car Care" data-nav-link>
-                        <div class="service-box-title">Ceramic & Polishing</div>
+                    <a href="/services/car-care" class="service-box" data-service="Car Care" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Ceramic & Polishing</div>
+                            <p class="service-box-desc">9H ceramic coating &amp; swirl removal</p>
+                        </div>
                         <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarCare.webp" alt="Ceramic & Polishing" loading="lazy">
                     </a>
-                    <div class="service-box service-box--coming-soon reveal-element">
-                        <span class="coming-soon-badge">Coming Soon</span>
-                        <div class="service-box-title">Spare Parts & OEM</div>
-                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_Spareparts.webp" alt="Spare Parts & OEM" loading="lazy">
-                    </div>
-                    <a href="/services" class="service-box reveal-element" data-service="All Services" data-nav-link>
-                        <div class="service-box-title">All Doorstep Services</div>
+                    <a href="/services/denting-painting" class="service-box" data-service="Denting & Painting" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">Denting &amp; Painting</div>
+                            <p class="service-box-desc">Dent repair &amp; colour-matched painting</p>
+                        </div>
+                        <img src="/images/denting-painting-icon.jpg" alt="Denting & Painting" loading="lazy">
+                    </a>
+                    <a href="/services" class="service-box" data-service="All Services" data-nav-link>
+                        <div class="service-box-text">
+                            <div class="service-box-title">All Doorstep Services</div>
+                            <p class="service-box-desc">Explore every car service we offer</p>
+                        </div>
                         <div class="service-box-icon-wrap">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
@@ -219,6 +224,27 @@ export const renderHomePageToString = (data) => {
                     <div class="reels-container" id="testimonials-container">${testimonialsHtml}</div>
                 </div>
             </section>
+            <header class="hero-showcase reveal-element">
+                <picture class="hero-image-picture">
+                    <source media="(max-width: 600px)" srcset="/images/hero-800.webp" type="image/webp">
+                    <source srcset="/images/hero-1280.webp" type="image/webp">
+                    <img
+                        src="/images/hero-1280.webp"
+                        class="hero-image"
+                        alt="Car being serviced at doorstep"
+                        loading="lazy"
+                        onload="this.parentElement.classList.add('loaded')"
+                    >
+                </picture>
+                <div class="container header-container">
+                    <div class="header-left">
+                        <h2>Next-Gen Car Care</h2>
+                        <h3>With quality, convenience, and trust!</h3>
+                        <p>Your vehicle deserves the best, and we deliver it right to your doorstep.</p>
+                        <a href="/services" class="btn" id="explore-btn" data-nav-link>Explore Services</a>
+                    </div>
+                </div>
+            </header>
 
             <section class="why-choose-us reveal-element" id="why-choose-us">
                 <div class="container">
@@ -251,6 +277,10 @@ export const renderHomePageToString = (data) => {
                     <div class="how-box reveal-element"><i class="fas fa-truck"></i><h3>Door-step Care</h3><p>We reach your location for pickup and delivery.</p></div>
                 </div>
             </section>
+            ${renderServiceableAreasSectionHtml()}
+            <div class="container">
+                ${renderFaqSectionHtml('Frequently Asked Questions', CATEGORY_FAQS.home)}
+            </div>
         </div>
     `;
 };
@@ -269,6 +299,7 @@ const prefetchServicePageModules = () => {
     import('./tyreReplacement.js');
     import('./batteryReplacement.js');
     import('./servicing.js');
+    import('./dentingPainting.js');
     import('./products.js');
     import('./spareParts.js');
     import('./about.js');
@@ -569,23 +600,8 @@ const renderDynamicSection = (containerId, sectionId, data, cardCreator) => {
 
 
 export const initializeHomePage = () => {
-    const structuredData = {
-        "@context": "https://schema.org",
-        "@type": "Organization",
-        "name": "A Big Engine",
-        "url": window.location.origin,
-        "logo": "https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png",
-        "contactPoint": { "@type": "ContactPoint", "telephone": "+91-9403893552", "contactType": "Customer Service" },
-        "address": { "@type": "PostalAddress", "streetAddress": "Krishnanagar", "addressLocality": "Nadia", "postalCode": "741101", "addressCountry": "IN" },
-        "sameAs": ["https://www.facebook.com/abigengine", "https://www.instagram.com/abig.engine/", "https://www.linkedin.com/company/a-big-engine/"]
-    };
-
-    updatePageMetadata(
-        'A Big Engine | Doorstep Car Service in Krishnanagar',
-        'A Big Engine offers doorstep car service in Krishnanagar – car washing, detailing, polishing, tyre replacement, alignment, and premium accessories at home.',
-        "https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png",
-        structuredData
-    );
+    const seo = getRouteSeoConfig('/', window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
     // On the client, these functions will now "hydrate" the SSR'd content if it exists, or render if it doesn't.
     renderDynamicSection('reels-container', 'reels-section', state.reels, createReelCard);
     renderDynamicSection('testimonials-container', 'testimonials-section', state.testimonials, createTestimonialCard);

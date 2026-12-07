@@ -4,6 +4,8 @@ import * as state from '../state.js';
 import * as api from '../api.js';
 import { updatePageMetadata } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
+import { renderCarWashShowcaseHTML, getCarWashBanner } from '../components/carWashShowcase.js';
+import { CATEGORY_FAQS, getRouteSeoConfig, renderFaqSectionHtml } from '../lib/seo.js';
 
 // --- Comparison Table HTML Generator ---
 const getComparisonTableHTML = () => {
@@ -66,15 +68,16 @@ export const renderCarWashPageToString = (data) => {
     const comparisonTable = getComparisonTableHTML();
 
     return `
-        <h1>Car Wash</h1>
+        ${renderCarWashShowcaseHTML()}
         <div class="select-car-prompt">
             <i class="fas fa-car-side"></i>
             <h3>Please select your car first</h3>
-            <p>This will help us show you the correct prices and services for your vehicle.</p>
+            <p>This will help us show you the exact vehicle-specific prices for your car.</p>
             <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
         </div>
         <div class="service-packages-grid">${servicesHtml}</div>
         ${comparisonTable}
+        ${renderFaqSectionHtml('Doorstep Car Wash FAQs', CATEGORY_FAQS['car-wash'])}
     `;
 };
 // --- END: Server-Side String Rendering ---
@@ -119,10 +122,8 @@ const renderPriceFilterBar = (minPrice, maxPrice) => {
 };
 
 export const initializeCarWashPage = async () => {
-    updatePageMetadata(
-        'Doorstep Car Wash Services | A Big Engine',
-        'Choose from a range of professional car wash packages. Get a sparkling clean car at your home or office in Krishnanagar.'
-    );
+    const seo = getRouteSeoConfig('/services/car-wash', window.location.origin);
+    updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
 
     const pageContainer = document.getElementById('car-wash-content');
     if (!pageContainer) return;
@@ -130,49 +131,80 @@ export const initializeCarWashPage = async () => {
     const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
     const selectedVariant = selectedCarInfo?.selectedVariant;
     const comparisonTable = getComparisonTableHTML();
+    const faqHtml = renderFaqSectionHtml('Doorstep Car Wash FAQs', CATEGORY_FAQS['car-wash']);
 
-    if (!selectedVariant) {
-        pageContainer.innerHTML = `
-            <h1>Car Wash</h1>
-            <div class="select-car-prompt">
-                <i class="fas fa-car-side"></i>
-                <h3>Please select your car first</h3>
-                <p>This will help us show you the correct prices and services for your vehicle.</p>
-                <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
-            </div>
-            ${comparisonTable}
-        `;
-        return;
-    } 
-    
-    const carName = selectedCarInfo.selectedVariant.model || 'your vehicle';
-    let modelImageUrl = '';
-    if (selectedVariant && Array.isArray(state.carDatabase)) {
-        const brandData = state.carDatabase.find(b => b.name === selectedVariant.brand);
-        if (brandData) {
-            const modelKey = Object.keys(brandData.models).find(k => k.toLowerCase() === selectedVariant.model.toLowerCase());
-            if (modelKey) modelImageUrl = brandData.models[modelKey]?.image || '';
-        }
+    if (!pageContainer.dataset.cwHeroBound) {
+        pageContainer.dataset.cwHeroBound = '1';
+        pageContainer.addEventListener('click', async (e) => {
+            if (e.target.closest('#cw-top-banner')) {
+                const currentCar = (state.isLoggedIn ? state.userDetails : state.guestSelectedCar)?.selectedVariant;
+                if (!currentCar) {
+                    const { openCarSelectorModal } = await import('../components/modals/carSelectorModal.js');
+                    await openCarSelectorModal({ addMode: false });
+                } else {
+                    const targetEl = pageContainer.querySelector('.current-vehicle-bar') || pageContainer.querySelector('.service-packages-grid');
+                    targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+        });
     }
 
-    // Always render the skeleton structure first
-    pageContainer.innerHTML = `
-        <h1>Car Wash</h1>
-        <div class="current-vehicle-bar">
-            <div class="current-vehicle-info">
-                ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle"></i>'}
-                <span>Showing services for: <strong>${carName}</strong></span>
-            </div>
-            <div style="display:flex; gap:10px; align-items:center;">
-                <button class="text-btn" id="change-vehicle-btn">Change Vehicle</button>
-                <button class="compare-btn" onclick="document.getElementById('comparison-section').scrollIntoView({behavior: 'smooth'})">Compare Packages</button>
-            </div>
+    if (!state.banners || state.banners.length === 0) {
+        api.fetchHomepageData().then((data) => {
+            if (data?.banners?.length) {
+                state.setBanners(data.banners);
+                const img = pageContainer.querySelector('.cw-top-banner-img');
+                const updated = getCarWashBanner();
+                if (img && updated?.imageUrl && img.src !== updated.imageUrl) {
+                    img.src = updated.imageUrl;
+                    img.alt = updated.title || img.alt;
+                }
+            }
+        }).catch(() => {});
+    }
+
+    let vehicleHeaderHtml = `
+        <div class="select-car-prompt">
+            <i class="fas fa-car-side"></i>
+            <h3>Please select your car first</h3>
+            <p>This will help us show you the exact vehicle-specific prices for your car.</p>
+            <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
         </div>
+    `;
+
+    if (selectedVariant) {
+        const carName = selectedCarInfo.selectedVariant.model || 'your vehicle';
+        let modelImageUrl = '';
+        if (Array.isArray(state.carDatabase)) {
+            const brandData = state.carDatabase.find(b => b.name === selectedVariant.brand);
+            if (brandData) {
+                const modelKey = Object.keys(brandData.models).find(k => k.toLowerCase() === selectedVariant.model.toLowerCase());
+                if (modelKey) modelImageUrl = brandData.models[modelKey]?.image || '';
+            }
+        }
+        vehicleHeaderHtml = `
+            <div class="current-vehicle-bar">
+                <div class="current-vehicle-info">
+                    ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle"></i>'}
+                    <span>Showing services for: <strong>${carName}</strong></span>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <button class="text-btn" id="change-vehicle-btn">Change Vehicle</button>
+                    <button class="compare-btn" onclick="document.getElementById('comparison-section').scrollIntoView({behavior: 'smooth'})">Compare Packages</button>
+                </div>
+            </div>
+        `;
+    }
+
+    pageContainer.innerHTML = `
+        ${renderCarWashShowcaseHTML()}
+        ${vehicleHeaderHtml}
         <div id="car-wash-filter-bar" class="car-wash-filter-bar hidden"></div>
         <div class="service-packages-grid">
             ${Array(6).fill(createSkeletonCardHTML()).join('')}
         </div>
         ${comparisonTable}
+        ${faqHtml}
     `;
 
     const category = 'Car Wash';
@@ -182,7 +214,6 @@ export const initializeCarWashPage = async () => {
         try {
             const newServices = await api.fetchServicesByCategory(category);
             state.setServices(newServices);
-            // Retrieve processed services (with slugs) from state
             allCarWashServices = state.services.filter(s => s.segment?.trim().toLowerCase() === category.toLowerCase());
         } catch (err) {
             console.error(`Failed to fetch ${category} services:`, err);
@@ -194,25 +225,27 @@ export const initializeCarWashPage = async () => {
 
     analytics.trackViewItemList(allCarWashServices, category);
 
-    const carSize = selectedVariant.tag?.toLowerCase();
-    const prices = allCarWashServices
-        .map(s => {
-            if (!s.sizePricing || !carSize) return null;
-            const sizeKey = Object.keys(s.sizePricing).find(k => k.toLowerCase() === carSize);
-            return sizeKey ? s.sizePricing[sizeKey] : null;
-        })
-        .filter(p => p !== undefined && p !== null)
-        .map(p => parseFloat(p));
+    const carSize = selectedVariant?.tag?.toLowerCase();
+    const prices = carSize
+        ? allCarWashServices
+            .map(s => {
+                if (!s.sizePricing) return null;
+                const sizeKey = Object.keys(s.sizePricing).find(k => k.toLowerCase() === carSize);
+                return sizeKey ? s.sizePricing[sizeKey] : null;
+            })
+            .filter(p => p !== undefined && p !== null)
+            .map(p => parseFloat(p))
+        : [];
 
     const hasPrices = prices.length > 0;
     const minPrice = hasPrices ? Math.min(...prices) : 0;
     const maxPrice = hasPrices ? Math.max(...prices) : 0;
     
-    if (hasPrices && minPrice < maxPrice) {
+    if (selectedVariant && state.isLoggedIn && hasPrices && minPrice < maxPrice) {
         renderPriceFilterBar(minPrice, maxPrice);
     }
 
-    const currentMaxFilter = state.carWashPriceFilter.max;
+    const currentMaxFilter = selectedVariant ? state.carWashPriceFilter.max : null;
     const filteredServices = allCarWashServices.filter(service => {
         if (!currentMaxFilter) return true;
         if (!service.sizePricing || !carSize) return false;
@@ -225,8 +258,7 @@ export const initializeCarWashPage = async () => {
     renderPaginatedServiceList(
         'car-wash-content',
         '.service-packages-grid',
-        sortByPriceAscending(filteredServices), // basic package first, top tier last
-
+        sortByPriceAscending(filteredServices),
         createServiceGridCard,
         'car-wash',
         'No car wash services match your filter criteria.'

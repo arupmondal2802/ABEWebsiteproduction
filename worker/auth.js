@@ -109,18 +109,57 @@ export const normalizeMobile = (mobile) => String(mobile || '').replace(/\D/g, '
 // is JS-rendered and wouldn't yield the exact spec via search/fetch, so this is being verified
 // against a real response (see the console.error logging below) rather than trusted blindly.
 export const verifyMsg91AccessToken = async (accessToken, env) => {
-  if (!env.MSG91_AUTH_KEY) { console.error('[verifyMsg91AccessToken] MSG91_AUTH_KEY is not set.'); return null; }
-  const response = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({ authkey: env.MSG91_AUTH_KEY, 'access-token': accessToken }),
-  });
-  const rawBody = await response.text();
-  console.error(`[verifyMsg91AccessToken] HTTP ${response.status}, body: ${rawBody}`);
-  if (!response.ok) return null;
-  let data;
-  try { data = JSON.parse(rawBody); } catch { console.error('[verifyMsg91AccessToken] Response was not JSON.'); return null; }
-  if (data.type !== 'success' || !data.message) return null;
-  const mobile = normalizeMobile(data.message); // MSG91 sends the mobile with country code (e.g. 91XXXXXXXXXX)
-  return mobile.length === 10 ? mobile : null;
+  const authKey = String(env.MSG91_AUTH_KEY || '').trim();
+  const token = String(accessToken || '').trim();
+  if (!authKey) {
+    console.error('[verifyMsg91AccessToken] MSG91_AUTH_KEY is not set.');
+    return { mobile: null, status: 500, reason: 'OTP verification is not configured on the server (missing MSG91_AUTH_KEY).' };
+  }
+  if (!token) {
+    return { mobile: null, status: 400, reason: 'accessToken is required.' };
+  }
+
+  let response;
+  let rawBody = '';
+  try {
+    response = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'authkey': authKey,
+      },
+      body: JSON.stringify({ authkey: authKey, 'access-token': token }),
+    });
+    rawBody = await response.text();
+    console.error(`[verifyMsg91AccessToken] HTTP ${response.status}, body: ${rawBody}`);
+  } catch (err) {
+    console.error('[verifyMsg91AccessToken] Network error:', err);
+    return { mobile: null, status: 502, reason: 'Could not reach MSG91 verification service.' };
+  }
+
+  let data = null;
+  try {
+    data = JSON.parse(rawBody);
+  } catch {
+    console.error('[verifyMsg91AccessToken] Response was not JSON.');
+    return { mobile: null, status: 401, reason: 'Invalid response from MSG91 verification service.' };
+  }
+
+  const isSuccess = response.ok && (data?.type === 'success' || data?.status === 'success');
+  if (!isSuccess) {
+    const providerMsg = typeof data?.message === 'string' ? data.message : '';
+    const detail = providerMsg ? ` (${providerMsg})` : '';
+    return { mobile: null, status: 401, reason: `OTP verification failed${detail}.` };
+  }
+
+  const rawIdentifier =
+    typeof data.message === 'string'
+      ? data.message
+      : (data.data?.mobile || data.mobile || '');
+  const mobile = normalizeMobile(rawIdentifier); // MSG91 sends the mobile with country code (e.g. 91XXXXXXXXXX)
+  if (mobile.length !== 10) {
+    return { mobile: null, status: 401, reason: 'Verified OTP did not contain a valid 10-digit mobile number.' };
+  }
+  return { mobile, status: 200, reason: '' };
 };

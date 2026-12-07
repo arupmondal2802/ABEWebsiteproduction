@@ -279,20 +279,17 @@ export const saveAddonAvailability = async (addonAvailabilityData) => {
 // Verifies the MSG91 widget's access-token server-side and establishes the httpOnly customer
 // session cookie. Returns the mobile number the server confirmed, or null on failure.
 export const verifyOtpWithServer = async (accessToken) => {
-  try {
-    const response = await fetch('/api/auth/verify-otp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ accessToken }),
-    });
-    const result = await response.json();
-    if (!response.ok || result.status !== 'success') return null;
-    return result.mobile;
-  } catch (error) {
-    console.error('Error verifying OTP with server:', error);
-    return null;
+  const response = await fetch('/api/auth/verify-otp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ accessToken }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.status !== 'success') {
+    throw new Error(result.message || 'Could not verify your OTP with the server. Please try again.');
   }
+  return result.mobile;
 };
 
 export const customerLogout = async () => {

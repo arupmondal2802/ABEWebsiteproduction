@@ -118,7 +118,15 @@ export async function handleVerifyOtp(e){
         // number (otherwise anyone could forge a "success" callback and read/edit someone else's
         // profile and orders). This call also establishes the httpOnly session cookie the rest of
         // the user-data API relies on.
-        const accessToken=verifyResult?.message;
+        const accessToken =
+            typeof verifyResult === 'string'
+                ? verifyResult
+                : (verifyResult?.['access-token'] ||
+                    verifyResult?.accessToken ||
+                    verifyResult?.data?.['access-token'] ||
+                    verifyResult?.data?.accessToken ||
+                    verifyResult?.message ||
+                    '');
         if(!accessToken){throw new Error('OTP verification did not return a token to confirm.');}
         const verifiedMobile=await api.verifyOtpWithServer(accessToken);
         if(!verifiedMobile){throw new Error('Could not verify your OTP with the server. Please try again.');}

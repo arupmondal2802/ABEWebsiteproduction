@@ -277,7 +277,15 @@ const handleVerifyOtpClick = async () => {
             window.verifyOtp(otp, (data) => resolve(data), (err) => reject(err));
         });
 
-        const accessToken = verifyResult?.message;
+        const accessToken =
+            typeof verifyResult === 'string'
+                ? verifyResult
+                : (verifyResult?.['access-token'] ||
+                    verifyResult?.accessToken ||
+                    verifyResult?.data?.['access-token'] ||
+                    verifyResult?.data?.accessToken ||
+                    verifyResult?.message ||
+                    '');
         if (!accessToken) {
             throw new Error('OTP verification did not return a valid token.');
         }

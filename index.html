@@ -61,7 +61,7 @@
       #initial-loading-screen .loading-spinner{width:40px;height:40px;border:4px solid var(--border-primary);border-top-color:var(--brand-primary);border-radius:50%;animation:spin 1s linear infinite}
       .btn{display:inline-block;padding:14px 32px;background:var(--brand-primary);border:2px solid var(--brand-primary);border-radius:6px;color:var(--text-inverted);font-weight:600;text-transform:uppercase}
       .container{max-width:1620px;width:90%;margin:0 auto}
-      nav{background:rgba(255,255,255,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:15px 5%;box-shadow:0 4px 20px rgba(0,0,0,.05);width:100%;position:fixed;left:0;top:0;z-index:100;display:flex;justify-content:center;align-items:center;border-bottom:1px solid rgba(0,0,0,.05)}
+      body>nav,nav.site-navbar{background:rgba(255,255,255,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);padding:15px 5%;box-shadow:0 4px 20px rgba(0,0,0,.05);width:100%;position:fixed;left:0;top:0;z-index:100;display:flex;justify-content:center;align-items:center;border-bottom:1px solid rgba(0,0,0,.05)}
       .nav-container{display:flex;justify-content:space-between;align-items:center;width:100%;gap:20px}
       .nav-left{display:flex;align-items:center;gap:10px}
       .nav-back-btn{background:0 0;border:none;color:var(--text-primary);font-size:22px;cursor:pointer;padding:8px}
@@ -322,7 +322,7 @@
         <div class="loading-spinner"></div>
     </div>
 
-    <nav>
+    <nav class="site-navbar">
         <div class="nav-container">
             <div class="nav-left">
                 <button id="nav-back-btn" class="nav-back-btn hidden" aria-label="Go back">

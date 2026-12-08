@@ -21,7 +21,8 @@ body[data-theme=corporate]{--brand-primary:#010350;--brand-accent:#f8bf2a;--bran
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}[aria-disabled=true]{cursor:not-allowed;pointer-events:none}:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px;box-shadow:0 0 0 4px var(--bg-secondary);border-radius:2px}:focus:not(:focus-visible){outline:none}body{background-color:var(--bg-primary);color:var(--text-primary)}#initial-loading-screen{position:fixed;top:0;left:0;width:100vw;height:100vh;background-color:var(--bg-primary);z-index:10000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;transition:opacity .5s ease,visibility .5s;visibility:visible;opacity:1}#initial-loading-screen.hidden{opacity:0;visibility:hidden;pointer-events:none}.loader-logo{width:150px;height:auto;opacity:.8}#initial-loading-screen .loading-spinner{width:40px;height:40px;border:4px solid var(--border-primary);border-top-color:var(--brand-primary);border-radius:50%;animation:spin 1s linear infinite}.btn{display:inline-block;width:fit-content;padding:14px 32px;background:var(--brand-primary);border:2px solid var(--brand-primary);border-radius:6px;box-shadow:0 4px 12px var(--shadow-color);color:var(--text-inverted);letter-spacing:.5px;font-weight:600;transition:all .3s ease;opacity:0;animation:H1Ani 1s ease forwards;animation-delay:1.3s;text-transform:uppercase}.btn:hover{background:0 0;color:var(--brand-primary);transform:translateY(-2px);box-shadow:0 6px 16px var(--shadow-color)}.container{max-width:1620px;width:90%;margin:0 auto}
 
 /* Glassmorphism Nav */
-nav {
+body > nav,
+nav.site-navbar {
     background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -38,7 +39,8 @@ nav {
     border-bottom: 1px solid rgba(0,0,0,0.05);
     transition: all 0.3s ease;
 }
-body[data-theme="dark"] nav {
+body[data-theme="dark"] > nav,
+body[data-theme="dark"] nav.site-navbar {
     background: rgba(30, 30, 30, 0.85);
     border-bottom: 1px solid rgba(255,255,255,0.05);
 }
@@ -71,7 +73,8 @@ body[data-theme="dark"] nav {
        putting them here would place them ABOVE those base rules and lose the cascade. */
 }
 @media (max-width: 576px) {
-    nav { padding: 12px 14px; }
+    body > nav,
+    nav.site-navbar { padding: 12px 14px; }
     .nav-left { gap: 6px; }
     .nav-back-btn { padding: 4px; font-size: 20px; }
     .logo img { height: 38px; }
@@ -2650,11 +2653,25 @@ body[data-theme="dark"] .logout-button:hover { background-color: #3e2121; }
 
 /* --- SEO Breadcrumbs, Serviceable Areas, City Landing Pages & FAQs --- */
 .seo-breadcrumb {
+    position: static;
+    top: auto;
+    left: auto;
+    width: auto;
+    z-index: auto;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-start;
     gap: 8px;
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: none;
+    box-shadow: none;
+    transition: none;
     font-size: 13.5px;
+    line-height: 1.5;
     color: var(--text-secondary);
     max-width: 1200px;
     margin: 0 auto 18px;
@@ -2678,6 +2695,11 @@ body[data-theme="dark"] .logout-button:hover { background-color: #3e2121; }
     max-width: 1240px;
     margin: 0 auto;
     padding: 96px 5% 0;
+}
+
+#service-detail-page-content .service-detail-breadcrumbs-wrap {
+    max-width: 1200px;
+    padding: 0 0 12px;
 }
 
 .seo-section-head {
@@ -3004,6 +3026,9 @@ body[data-theme="dark"] .logout-button:hover { background-color: #3e2121; }
     }
     .service-detail-breadcrumbs-wrap {
         padding-top: 84px;
+    }
+    #service-detail-page-content .service-detail-breadcrumbs-wrap {
+        padding-top: 0;
     }
 }
 

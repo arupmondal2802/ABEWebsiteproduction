@@ -435,11 +435,25 @@
 
 /* --- SEO Breadcrumbs, Serviceable Areas, City Landing Pages & FAQs --- */
 .seo-breadcrumb {
+    position: static;
+    top: auto;
+    left: auto;
+    width: auto;
+    z-index: auto;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-start;
     gap: 8px;
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: none;
+    box-shadow: none;
+    transition: none;
     font-size: 13.5px;
+    line-height: 1.5;
     color: var(--text-secondary);
     max-width: 1200px;
     margin: 0 auto 18px;
@@ -463,6 +477,11 @@
     max-width: 1240px;
     margin: 0 auto;
     padding: 96px 5% 0;
+}
+
+#service-detail-page-content .service-detail-breadcrumbs-wrap {
+    max-width: 1200px;
+    padding: 0 0 12px;
 }
 
 .seo-section-head {
@@ -789,6 +808,9 @@
     }
     .service-detail-breadcrumbs-wrap {
         padding-top: 84px;
+    }
+    #service-detail-page-content .service-detail-breadcrumbs-wrap {
+        padding-top: 0;
     }
 }
 

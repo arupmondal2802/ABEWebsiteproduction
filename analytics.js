@@ -1,5 +1,7 @@
 import * as state from './state.js';
 import { calculateServicePrice } from './lib/utils.js';
+import { classifyTrafficAttribution } from './lib/trafficAnalytics.js';
+import { trackPageVisit } from './api.js';
 
 /**
  * Helper to ensure fbq exists before calling (Meta Pixel)
@@ -240,5 +242,157 @@ export const trackPurchase = (orderItems, transactionId, totalValue, shipping) =
         currency: 'INR',
         content_ids: items.map(i => i.item_id),
         content_type: 'product'
+    });
+};
+
+// --- Page Visitor & Organic Traffic Tracking ---
+
+const VISITOR_KEY = 'abe_visitor_id';
+const SESSION_KEY = 'abe_session_id';
+const SESSION_IS_NEW_KEY = 'abe_session_is_new';
+const SESSION_ATTRIB_KEY = 'abe_session_attribution';
+const BOT_UA_PATTERN = /bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|pagespeed|gtmetrix/i;
+
+let lastTrackedPath = '';
+let lastTrackedAt = 0;
+
+const generateAnonId = (prefix) => {
+    try {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+        }
+    } catch {}
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const detectDeviceType = () => {
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+    if (/ipad|tablet|playbook|silk/i.test(ua) || (width >= 600 && width <= 1024 && /mobi|android/i.test(ua))) {
+        return 'Tablet';
+    }
+    if (/mobi|iphone|ipod|android.*mobile/i.test(ua) || width < 640) {
+        return 'Mobile';
+    }
+    return 'Desktop';
+};
+
+const resolveVisitorAndSession = () => {
+    let visitorId = '';
+    let isNewVisitor = false;
+    try {
+        visitorId = localStorage.getItem(VISITOR_KEY) || '';
+        if (!visitorId) {
+            visitorId = generateAnonId('v');
+            localStorage.setItem(VISITOR_KEY, visitorId);
+            isNewVisitor = true;
+            sessionStorage.setItem(SESSION_IS_NEW_KEY, '1');
+        } else {
+            isNewVisitor = sessionStorage.getItem(SESSION_IS_NEW_KEY) === '1';
+        }
+    } catch {
+        visitorId = generateAnonId('v');
+        isNewVisitor = true;
+    }
+
+    let sessionId = '';
+    try {
+        sessionId = sessionStorage.getItem(SESSION_KEY) || '';
+        if (!sessionId) {
+            sessionId = generateAnonId('s');
+            sessionStorage.setItem(SESSION_KEY, sessionId);
+        }
+    } catch {
+        sessionId = generateAnonId('s');
+    }
+
+    return { visitorId, sessionId, isNewVisitor };
+};
+
+const resolveSessionAttribution = () => {
+    let stored = null;
+    try {
+        const raw = sessionStorage.getItem(SESSION_ATTRIB_KEY);
+        if (raw) stored = JSON.parse(raw);
+    } catch {}
+
+    const params = new URLSearchParams(window.location.search || '');
+    const utmSource = params.get('utm_source') || '';
+    const utmMedium = params.get('utm_medium') || '';
+    const utmCampaign = params.get('utm_campaign') || '';
+    const hasPaidClickId = Boolean(
+        params.get('gclid') || params.get('msclkid') || params.get('gad_source') || params.get('wbraid') || params.get('gbraid')
+    );
+
+    const hasCampaignOverride = Boolean(utmSource || utmMedium || hasPaidClickId);
+    if (stored && !hasCampaignOverride) {
+        return { attribution: stored, isLanding: false };
+    }
+
+    const attribution = classifyTrafficAttribution({
+        referrerUrl: document.referrer || '',
+        currentHost: window.location.hostname || '',
+        utmSource,
+        utmMedium,
+        utmCampaign,
+        hasPaidClickId,
+    });
+
+    const isLanding = !stored;
+    try {
+        sessionStorage.setItem(SESSION_ATTRIB_KEY, JSON.stringify({
+            ...attribution,
+            referrerUrl: (document.referrer || '').slice(0, 500),
+        }));
+    } catch {}
+
+    return {
+        attribution: {
+            ...attribution,
+            referrerUrl: (document.referrer || '').slice(0, 500),
+        },
+        isLanding,
+    };
+};
+
+export const trackPageView = (pageName = '', pathOverride = '') => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (BOT_UA_PATTERN.test(navigator.userAgent || '')) return;
+
+    const currentPath = String(pathOverride || window.location.pathname || '/').split('?')[0] || '/';
+    if (pageName === 'admin' || currentPath === '/admin' || currentPath.startsWith('/admin/')) return;
+
+    const now = Date.now();
+    if (lastTrackedPath === currentPath && now - lastTrackedAt < 2000) return;
+    lastTrackedPath = currentPath;
+    lastTrackedAt = now;
+
+    const { visitorId, sessionId, isNewVisitor } = resolveVisitorAndSession();
+    const { attribution, isLanding } = resolveSessionAttribution();
+
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+        event: 'page_view',
+        page_path: currentPath,
+        page_name: pageName || 'page',
+        traffic_channel: attribution.trafficChannel,
+        traffic_source: attribution.trafficSource,
+    });
+
+    trackPageVisit({
+        visitorId,
+        sessionId,
+        path: currentPath,
+        pageName: pageName || 'page',
+        referrerHost: attribution.referrerHost || '',
+        referrerUrl: attribution.referrerUrl || '',
+        trafficChannel: attribution.trafficChannel,
+        trafficSource: attribution.trafficSource,
+        utmSource: attribution.utmSource || '',
+        utmMedium: attribution.utmMedium || '',
+        utmCampaign: attribution.utmCampaign || '',
+        deviceType: detectDeviceType(),
+        isNewVisitor,
+        isLanding,
     });
 };

@@ -2,53 +2,69 @@ import { renderPaginatedServiceList, createSkeletonCardHTML, sortByPriceAscendin
 import { createServiceGridCardToString, createServiceGridCard } from '../components/serviceCard.js';
 import * as state from '../state.js';
 import * as api from '../api.js';
-import { updatePageMetadata } from '../lib/utils.js';
+import { updatePageMetadata, escapeHtml } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
 import { renderCarWashShowcaseHTML, getCarWashBanner } from '../components/carWashShowcase.js';
 import { CATEGORY_FAQS, getRouteSeoConfig, renderFaqSectionHtml } from '../lib/seo.js';
+import { CAR_WASH_COMPARISON_SECTIONS } from '../components/modals/comparePackagesModal.js';
+
+const CAR_WASH_TABLE_COLUMNS = [
+    { key: 'daily-spark', label: 'Daily Spark' },
+    { key: 'prime-polish', label: 'Prime Polish' },
+    { key: 'corecare-wash', label: 'CoreCare Wash' },
+    { key: 'deluxe-spa', label: 'Deluxe Spa' },
+    { key: 'big-engine-360', label: '360° Big Engine Care' }
+];
+
+const formatComparisonTableCell = (cell) => {
+    const text = escapeHtml(cell?.text || 'Not included');
+    if (cell?.type === 'included') {
+        return `<span class="table-status-cell table-status-included"><i class="fas fa-check-circle check-icon" aria-hidden="true"></i><span>${text}</span></span>`;
+    }
+    if (cell?.type === 'excluded') {
+        return `<span class="table-status-cell table-status-excluded"><i class="fas fa-minus-circle cross-icon" aria-hidden="true"></i><span>${text}</span></span>`;
+    }
+    if (cell?.type === 'optional') {
+        return `<span class="table-status-cell table-status-optional"><i class="fas fa-plus-circle optional-icon" aria-hidden="true"></i><span>${text}</span></span>`;
+    }
+    return `<span class="table-status-cell table-status-spec">${text}</span>`;
+};
 
 // --- Comparison Table HTML Generator ---
 const getComparisonTableHTML = () => {
+    const rowsHtml = CAR_WASH_COMPARISON_SECTIONS.map(sec => `
+        <tr class="comparison-group-row">
+            <th scope="colgroup" colspan="${CAR_WASH_TABLE_COLUMNS.length + 1}">${escapeHtml(sec.section)}</th>
+        </tr>
+        ${sec.rows.map(row => `
+            <tr>
+                <th scope="row">${escapeHtml(row.feature)}</th>
+                ${CAR_WASH_TABLE_COLUMNS.map(col => `<td>${formatComparisonTableCell(row.values[col.key])}</td>`).join('')}
+            </tr>
+        `).join('')}
+    `).join('');
+
     return `
     <section id="comparison-section" class="comparison-section">
-        <h2>Compare Car Wash Packages</h2>
+        <div class="comparison-section-header">
+            <div>
+                <h2>Compare Car Wash Packages</h2>
+                <p class="comparison-section-subtitle">View all packages or launch interactive side-by-side comparison to highlight differences.</p>
+            </div>
+            <button type="button" class="compare-btn compare-packages-btn" data-category="Car Wash">
+                <i class="fas fa-columns" aria-hidden="true"></i> Interactive Compare
+            </button>
+        </div>
         <div class="comparison-table-wrapper">
             <table class="comparison-table">
                 <thead>
                     <tr>
-                        <th>Included Services</th>
-                        <th>Daily Spark</th>
-                        <th>Prime Polish</th>
-                        <th>CoreCare Wash</th>
-                        <th>Deluxe Spa</th>
-                        <th>360° Big Engine Care</th>
+                        <th scope="col">Included Services</th>
+                        ${CAR_WASH_TABLE_COLUMNS.map(col => `<th scope="col">${escapeHtml(col.label)}</th>`).join('')}
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td>Exterior Foam Wash & Rinse</td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Deep</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Deep</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Deep</span></td></tr>
-                    <tr><td>Interior Vacuum</td><td>Basic</td><td>Deep</td><td>Deep + Boot</td><td>Deep + Boot</td><td>Complete Interior Revive</td></tr>
-                    <tr><td>Tyre & Underbody Care</td><td>Basic</td><td>Basic</td><td>Deep Clean</td><td>Deep Clean</td><td>Deep Clean + Dressing</td></tr>
-                    <tr><td>Dashboard Cleaning</td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Basic</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Polish</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">UV Protect</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">UV Protect</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">UV + Restoration</span></td></tr>
-                    <tr><td>Glass Cleaning</td><td>Basic</td><td>Basic</td><td>Premium</td><td>Rain-Repellent</td><td>Rain-Repellent</td></tr>
-                    <tr><td>Door Frame Cleaning</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>Tyre Dressing</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>Interior Perfume</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>Water Spot Removal</td><td><i class="fas fa-times cross-icon"></i></td><td>Basic</td><td>Advanced</td><td>Advanced</td><td>Premium</td></tr>
-                    <tr><td>Instant Exterior Polish</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Spray</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Spray</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Wax Coat</span></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Machine Polish</span></td></tr>
-                    <tr><td>Wax / Sealant</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Hand Wax</td><td>Premium Wax</td><td>Sealant / Polish Protection</td></tr>
-                    <tr><td>Engine Bay Cleaning</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Detailed</span></td></tr>
-                    <tr><td>Alloy & Wheel Detailing</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Semi-Clean</td><td>Full Detail</td><td>Full Restoration</td></tr>
-                    <tr><td>Underbody Deep Cleaning</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>Tar & Bug Removal</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>Carpet Cleaning</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Basic</td><td>Deep</td><td>Deep</td></tr>
-                    <tr><td>Interior Shampoo</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Spot Shampoo</td><td>Full Shampoo</td></tr>
-                    <tr><td>Hard Water Stain Removal</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Basic</td><td>Advanced</td><td>Advanced</td></tr>
-                    <tr><td>Rain Repellent Glass Coat</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>360° Decontamination</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i><span class="feature-note">Clay Bar + Iron Removal</span></td></tr>
-                    <tr><td>Machine Polish</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-check check-icon"></i></td></tr>
-                    <tr><td>Interior Polish & Treatment</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Partial</td><td>Complete Treatment</td></tr>
-                    <tr><td>Leather Care / Fabric Protection</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Optional</td><td>Included</td></tr>
-                    <tr><td>Headlight Restoration</td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td><i class="fas fa-times cross-icon"></i></td><td>Optional</td><td>Included</td></tr>
+                    ${rowsHtml}
                 </tbody>
             </table>
         </div>
@@ -70,10 +86,15 @@ export const renderCarWashPageToString = (data) => {
     return `
         ${renderCarWashShowcaseHTML()}
         <div class="select-car-prompt">
-            <i class="fas fa-car-side"></i>
+            <i class="fas fa-car-side" aria-hidden="true"></i>
             <h3>Please select your car first</h3>
             <p>This will help us show you the exact vehicle-specific prices for your car.</p>
-            <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
+            <div class="select-car-prompt-actions">
+                <button type="button" class="btn" id="select-car-prompt-btn">Select Your Car</button>
+                <button type="button" class="compare-btn compare-packages-btn" data-category="Car Wash">
+                    <i class="fas fa-columns" aria-hidden="true"></i> Compare Packages
+                </button>
+            </div>
         </div>
         <div class="service-packages-grid">${servicesHtml}</div>
         ${comparisonTable}
@@ -128,7 +149,7 @@ export const initializeCarWashPage = async () => {
     const pageContainer = document.getElementById('car-wash-content');
     if (!pageContainer) return;
     
-    const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+    const selectedCarInfo = state.getActiveCarInfo();
     const selectedVariant = selectedCarInfo?.selectedVariant;
     const comparisonTable = getComparisonTableHTML();
     const faqHtml = renderFaqSectionHtml('Doorstep Car Wash FAQs', CATEGORY_FAQS['car-wash']);
@@ -137,7 +158,7 @@ export const initializeCarWashPage = async () => {
         pageContainer.dataset.cwHeroBound = '1';
         pageContainer.addEventListener('click', async (e) => {
             if (e.target.closest('#cw-top-banner')) {
-                const currentCar = (state.isLoggedIn ? state.userDetails : state.guestSelectedCar)?.selectedVariant;
+                const currentCar = state.getActiveCarInfo()?.selectedVariant;
                 if (!currentCar) {
                     const { openCarSelectorModal } = await import('../components/modals/carSelectorModal.js');
                     await openCarSelectorModal({ addMode: false });
@@ -165,10 +186,15 @@ export const initializeCarWashPage = async () => {
 
     let vehicleHeaderHtml = `
         <div class="select-car-prompt">
-            <i class="fas fa-car-side"></i>
+            <i class="fas fa-car-side" aria-hidden="true"></i>
             <h3>Please select your car first</h3>
             <p>This will help us show you the exact vehicle-specific prices for your car.</p>
-            <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
+            <div class="select-car-prompt-actions">
+                <button type="button" class="btn" id="select-car-prompt-btn">Select Your Car</button>
+                <button type="button" class="compare-btn compare-packages-btn" data-category="Car Wash">
+                    <i class="fas fa-columns" aria-hidden="true"></i> Compare Packages
+                </button>
+            </div>
         </div>
     `;
 
@@ -185,12 +211,14 @@ export const initializeCarWashPage = async () => {
         vehicleHeaderHtml = `
             <div class="current-vehicle-bar">
                 <div class="current-vehicle-info">
-                    ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle"></i>'}
+                    ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle" aria-hidden="true"></i>'}
                     <span>Showing services for: <strong>${carName}</strong></span>
                 </div>
-                <div style="display:flex; gap:10px; align-items:center;">
-                    <button class="text-btn" id="change-vehicle-btn">Change Vehicle</button>
-                    <button class="compare-btn" onclick="document.getElementById('comparison-section').scrollIntoView({behavior: 'smooth'})">Compare Packages</button>
+                <div class="vehicle-bar-actions">
+                    <button type="button" class="text-btn" id="change-vehicle-btn">Change Vehicle</button>
+                    <button type="button" class="compare-btn compare-packages-btn" data-category="Car Wash">
+                        <i class="fas fa-columns" aria-hidden="true"></i> Compare Packages
+                    </button>
                 </div>
             </div>
         `;

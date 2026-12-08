@@ -268,7 +268,7 @@ const updatePriceDisplay = () => {
 
     const carPriceInfo = document.getElementById('car-price-info');
     if (carPriceInfo) {
-        const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+        const selectedCarInfo = state.getActiveCarInfo();
         const selectedVariant = selectedCarInfo?.selectedVariant;
         const serviceSegment = currentService.segment?.toLowerCase();
         if ((serviceSegment === 'car wash' || serviceSegment === 'car care') && selectedVariant) {
@@ -291,7 +291,7 @@ const renderAddons = () => {
     }
     const serviceSegment = service.segment?.toLowerCase();
     const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
-    const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+    const selectedCarInfo = state.getActiveCarInfo();
     const carIsSelected = !!selectedCarInfo?.selectedVariant;
     const carSize = carIsSelected ? selectedCarInfo.selectedVariant.tag?.toLowerCase().trim() : null;
 

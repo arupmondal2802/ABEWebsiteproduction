@@ -1,6 +1,7 @@
-import { eq, and, ne, desc, inArray, sql as rawSql } from 'drizzle-orm';
+import { eq, and, ne, desc, gte, inArray, sql as rawSql } from 'drizzle-orm';
 import { db, withTransaction, schema } from '../db.js';
 import { requireAdminSession, requireCustomerSession } from '../auth.js';
+import { sanitizePageVisitPayload, aggregateTrafficMetrics } from '../../lib/trafficAnalytics.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -106,6 +107,7 @@ const userRowToProfile = (row, addressRows) => {
     firstName: row.firstName,
     lastName: row.lastName,
     carNumber: row.carNumber,
+    garageCars: parseJsonArray(row.garageCars),
     addresses: addressRows.map((a) => ({
       id: a.addressId, name: a.name, street: a.street, city: a.city, pincode: a.pincode, lat: a.lat, lon: a.lon,
     })),
@@ -127,6 +129,37 @@ const userRowToProfile = (row, addressRows) => {
     profile.carBrandModel = '';
   }
   return profile;
+};
+
+let garageCarsColumnEnsured = false;
+const ensureUsersGarageCarsColumn = async (env) => {
+  if (garageCarsColumnEnsured) return;
+  try {
+    await db(env).execute(rawSql`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "garage_cars" jsonb DEFAULT '[]'::jsonb NOT NULL`);
+    garageCarsColumnEnsured = true;
+  } catch (err) {
+    console.warn('[user-data] Could not ensure garage_cars column:', err?.message || err);
+  }
+};
+
+const sanitizeGarageCarEntry = (car) => {
+  if (!car || typeof car !== 'object') return null;
+  const variant = car.selectedVariant && typeof car.selectedVariant === 'object' ? car.selectedVariant : null;
+  const brand = String(car.brand || variant?.brand || '').trim();
+  const model = String(car.model || variant?.model || '').trim();
+  const variantName = String(car.variant || variant?.name || '').trim();
+  if (!brand && !model && !variant) return null;
+  return {
+    id: String(car.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
+    brand,
+    model,
+    variant: variantName,
+    carBrandModel: String(car.carBrandModel || `${brand} ${model}`.trim()).trim(),
+    selectedVariant: variant || { brand, model, name: variantName },
+    registrationNumber: String(car.registrationNumber || '').trim().toUpperCase(),
+    colour: String(car.colour || '').trim(),
+    fuelType: String(car.fuelType || variant?.fuel_type || '').trim(),
+  };
 };
 
 const parseJsonArray = (raw) => {
@@ -299,6 +332,7 @@ const saveAddonAvailability = async (request, env, id) => {
 // ---- Profile (getUserData / saveUserData) ----
 
 const getProfile = async (request, env, session) => {
+  await ensureUsersGarageCarsColumn(env);
   const database = db(env);
   const userRows = await database.select().from(schema.users).where(eq(schema.users.mobile, session.mobile));
   if (userRows.length === 0) return json({ status: 'notFound', message: 'User not found.' });
@@ -310,13 +344,18 @@ const getProfile = async (request, env, session) => {
 };
 
 const saveProfile = async (request, env, session) => {
+  await ensureUsersGarageCarsColumn(env);
   const body = await request.json();
   const mobile = session.mobile;
   const addresses = Array.isArray(body.addresses) ? body.addresses : [];
   const variant = body.selectedVariant || null;
+  const hasGarageCarsField = Array.isArray(body.garageCars);
+  const sanitizedGarageCars = hasGarageCarsField
+    ? body.garageCars.map(sanitizeGarageCarEntry).filter(Boolean)
+    : [];
 
   await withTransaction(env, async (tx) => {
-    const userValues = {
+    const baseValues = {
       mobile,
       firstName: body.firstName || '',
       lastName: body.lastName || '',
@@ -337,7 +376,14 @@ const saveProfile = async (request, env, session) => {
       carRearTyresRadius: variant?.rear_tyres?.radius || '',
       updatedAt: new Date(),
     };
-    await tx.insert(schema.users).values(userValues).onConflictDoUpdate({ target: schema.users.mobile, set: userValues });
+    const insertValues = hasGarageCarsField
+      ? { ...baseValues, garageCars: sanitizedGarageCars }
+      : baseValues;
+    const updateValues = hasGarageCarsField
+      ? { ...baseValues, garageCars: sanitizedGarageCars }
+      : baseValues;
+
+    await tx.insert(schema.users).values(insertValues).onConflictDoUpdate({ target: schema.users.mobile, set: updateValues });
     await tx.delete(schema.userAddresses).where(eq(schema.userAddresses.userMobile, mobile));
     if (addresses.length > 0) {
       await tx.insert(schema.userAddresses).values(addresses.map((a, i) => ({
@@ -355,6 +401,46 @@ const saveProfile = async (request, env, session) => {
   });
 
   return ok({ message: 'User profile updated successfully.' });
+};
+
+const getCustomers = async (env) => {
+  await ensureUsersGarageCarsColumn(env);
+  const database = db(env);
+  const [userRows, addressRows, orderCountsRows] = await Promise.all([
+    database.select().from(schema.users).orderBy(desc(schema.users.updatedAt)).limit(500),
+    database.select().from(schema.userAddresses).orderBy(schema.userAddresses.sortOrder),
+    database
+      .select({
+        userMobile: schema.orders.userMobile,
+        count: rawSql`count(distinct ${schema.orders.orderId})::int`,
+      })
+      .from(schema.orders)
+      .groupBy(schema.orders.userMobile),
+  ]);
+
+  const addressesByMobile = new Map();
+  addressRows.forEach((a) => {
+    const list = addressesByMobile.get(a.userMobile) || [];
+    list.push(a);
+    addressesByMobile.set(a.userMobile, list);
+  });
+
+  const orderCountByMobile = new Map();
+  orderCountsRows.forEach((row) => {
+    if (row.userMobile) orderCountByMobile.set(row.userMobile, Number(row.count) || 0);
+  });
+
+  const customers = userRows.map((row) => {
+    const profile = userRowToProfile(row, addressesByMobile.get(row.mobile) || []);
+    return {
+      ...profile,
+      orderCount: orderCountByMobile.get(row.mobile) || 0,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  });
+
+  return ok({ customers });
 };
 
 // ---- Orders ----
@@ -487,6 +573,88 @@ const saveEnquiry = async (request, env) => {
   return ok({ message: 'Enquiry saved successfully.' });
 };
 
+// ---- Page Visits & Organic Traffic ----
+
+let pageVisitsTableEnsured = false;
+const ensurePageVisitsTable = async (env) => {
+  if (pageVisitsTableEnsured) return;
+  try {
+    const database = db(env);
+    await database.execute(rawSql`
+      CREATE TABLE IF NOT EXISTS "page_visits" (
+        "id" bigserial PRIMARY KEY NOT NULL,
+        "visited_at" timestamp with time zone DEFAULT now() NOT NULL,
+        "visitor_id" varchar(64) NOT NULL,
+        "session_id" varchar(64) NOT NULL,
+        "path" text NOT NULL,
+        "page_name" text DEFAULT '' NOT NULL,
+        "referrer_host" text DEFAULT '' NOT NULL,
+        "referrer_url" text DEFAULT '' NOT NULL,
+        "traffic_channel" varchar(32) DEFAULT 'direct' NOT NULL,
+        "traffic_source" text DEFAULT 'Direct' NOT NULL,
+        "utm_source" text DEFAULT '' NOT NULL,
+        "utm_medium" text DEFAULT '' NOT NULL,
+        "utm_campaign" text DEFAULT '' NOT NULL,
+        "device_type" varchar(16) DEFAULT 'Desktop' NOT NULL,
+        "is_new_visitor" boolean DEFAULT true NOT NULL,
+        "is_landing" boolean DEFAULT false NOT NULL
+      )
+    `);
+    await database.execute(rawSql`CREATE INDEX IF NOT EXISTS "idx_page_visits_visited_at" ON "page_visits" USING btree ("visited_at")`);
+    await database.execute(rawSql`CREATE INDEX IF NOT EXISTS "idx_page_visits_channel" ON "page_visits" USING btree ("traffic_channel")`);
+    await database.execute(rawSql`CREATE INDEX IF NOT EXISTS "idx_page_visits_visitor_id" ON "page_visits" USING btree ("visitor_id")`);
+    await database.execute(rawSql`CREATE INDEX IF NOT EXISTS "idx_page_visits_path" ON "page_visits" USING btree ("path")`);
+    pageVisitsTableEnsured = true;
+  } catch (err) {
+    console.warn('[user-data] Could not ensure page_visits table:', err?.message || err);
+  }
+};
+
+const recordTrafficVisit = async (request, env) => {
+  const raw = await request.json().catch(() => ({}));
+  const visit = sanitizePageVisitPayload(raw);
+  if (!visit) return ok({ recorded: false });
+  await ensurePageVisitsTable(env);
+  await db(env).insert(schema.pageVisits).values({
+    visitedAt: visit.visitedAt,
+    visitorId: visit.visitorId,
+    sessionId: visit.sessionId,
+    path: visit.path,
+    pageName: visit.pageName,
+    referrerHost: visit.referrerHost,
+    referrerUrl: visit.referrerUrl,
+    trafficChannel: visit.trafficChannel,
+    trafficSource: visit.trafficSource,
+    utmSource: visit.utmSource,
+    utmMedium: visit.utmMedium,
+    utmCampaign: visit.utmCampaign,
+    deviceType: visit.deviceType,
+    isNewVisitor: visit.isNewVisitor,
+    isLanding: visit.isLanding,
+  });
+  return ok({ recorded: true });
+};
+
+const getTrafficAnalytics = async (env, url) => {
+  await ensurePageVisitsTable(env);
+  const daysParam = url.searchParams.get('days') || '30';
+  const channelParam = url.searchParams.get('channel') || 'all';
+  const numericDays = daysParam === 'all' ? null : Math.max(1, parseInt(daysParam, 10) || 30);
+
+  let query = db(env)
+    .select()
+    .from(schema.pageVisits);
+
+  if (numericDays) {
+    const cutoff = new Date(Date.now() - numericDays * 24 * 60 * 60 * 1000);
+    query = query.where(gte(schema.pageVisits.visitedAt, cutoff));
+  }
+
+  const rows = await query.orderBy(desc(schema.pageVisits.visitedAt)).limit(25000);
+  const analytics = aggregateTrafficMetrics(rows, { days: daysParam, channel: channelParam });
+  return ok({ ...analytics, days: daysParam, channel: channelParam });
+};
+
 // ---- Router ----
 
 export async function handleUserDataRoute(request, env, url) {
@@ -523,6 +691,9 @@ export async function handleUserDataRoute(request, env, url) {
       if (method === 'GET') return withCustomer(getProfile)(request, env);
       if (method === 'PUT') return withCustomer(saveProfile)(request, env);
     }
+    if (resource === 'customers') {
+      if (method === 'GET' && !id) return withAdmin(getCustomers)(request, env);
+    }
     if (resource === 'orders') {
       if (method === 'GET' && !id) return withAdmin(getOrders)(request, env);
       if (method === 'POST' && !id) return withCustomer(saveOrders)(request, env);
@@ -531,6 +702,10 @@ export async function handleUserDataRoute(request, env, url) {
     if (resource === 'enquiries') {
       if (method === 'GET' && !id) return withAdmin(getEnquiries)(request, env);
       if (method === 'POST' && !id) return saveEnquiry(request, env);
+    }
+    if (resource === 'traffic') {
+      if (method === 'GET' && !id) return withAdmin((_req, e) => getTrafficAnalytics(e, url))(request, env);
+      if (method === 'POST' && !id) return recordTrafficVisit(request, env);
     }
 
     return notFound();

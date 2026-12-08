@@ -183,7 +183,8 @@ export const initializeTyreReplacementPage = async () => {
     const pageContainer = document.getElementById('tyre-replacement-content');
     if (!pageContainer) return;
 
-    const carIsSelected = !!(state.userDetails?.selectedVariant || state.guestSelectedCar?.selectedVariant);
+    const selectedCar = state.getActiveCarInfo();
+    const carIsSelected = !!selectedCar?.selectedVariant;
     const faqHtml = renderFaqSectionHtml(
         'Tyre Replacement, Pressure (PSI) & Doorstep Support FAQs',
         CATEGORY_FAQS['tyre-replacement'],
@@ -213,7 +214,6 @@ export const initializeTyreReplacementPage = async () => {
                 ${faqHtml}
             `;
     } else {
-        const selectedCar = state.userDetails?.selectedVariant ? state.userDetails : state.guestSelectedCar;
         const carName = selectedCar.selectedVariant.model;
         let modelImageUrl = '';
         if (selectedCar?.selectedVariant && Array.isArray(state.carDatabase)) {

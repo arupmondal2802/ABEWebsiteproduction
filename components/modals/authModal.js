@@ -1,5 +1,5 @@
 
-import*as state from'../../state.js';import*as api from'../../api.js';import{updateProfileUI}from'./profileModal.js';import{navigate}from'../../router.js';import{setButtonLoadingState}from'../../dom-helpers.js';import{showNotification}from'../../lib/utils.js';let isOtpServiceInitialized=false;
+import*as state from'../../state.js';import*as api from'../../api.js';import{updateProfileUI}from'./profileModal.js';import{promptAddCarToGarage}from'./garagePromptModal.js';import{navigate,handleNavigation}from'../../router.js';import{setButtonLoadingState}from'../../dom-helpers.js';import{showNotification}from'../../lib/utils.js';let isOtpServiceInitialized=false;
 
 export const openAuthModal=async(isCheckout=false)=>{
     if(!isOtpServiceInitialized){
@@ -130,19 +130,41 @@ export async function handleVerifyOtp(e){
         if(!accessToken){throw new Error('OTP verification did not return a token to confirm.');}
         const verifiedMobile=await api.verifyOtpWithServer(accessToken);
         if(!verifiedMobile){throw new Error('Could not verify your OTP with the server. Please try again.');}
+        // setLoggedIn clears guestSelectedCar, so capture it first.
+        const carPickedAsGuest=state.guestSelectedCar;
         let userData=await api.fetchUserData();
+        const isNewCustomer=!userData;
         if(!userData){
-            userData={profile:{mobile:verifiedMobile,firstName:'',lastName:''},orders:[]};
-            state.setUserDetails(userData.profile);
+            userData={profile:{mobile:verifiedMobile,firstName:'',lastName:'',garageCars:[]},orders:[]};
+        }
+        state.setLoggedIn(true,userData);
+        if(isNewCustomer){
             await api.saveCurrentUserProfile();
         }
-        // setLoggedIn clears guestSelectedCar, so capture it first: a guest who picked a car and
-        // then signed in used to lose it silently and land back on "Select Your Car".
-        const carPickedAsGuest=state.guestSelectedCar;
-        state.setLoggedIn(true,userData);
-        if(carPickedAsGuest?.selectedVariant&&!state.userDetails?.selectedVariant){
-            const{setCarAsCurrent}=await import('../../pages/myCars.js');
-            await setCarAsCurrent(carPickedAsGuest);
+        if(carPickedAsGuest?.selectedVariant){
+            const{isVariantInUserGarage,addCarToGarageAndSave,setCarAsCurrent}=await import('../../pages/myCars.js');
+            if(!isVariantInUserGarage(carPickedAsGuest.selectedVariant)){
+                document.getElementById('auth-modal')?.classList.add('hidden');
+                const shouldSave=await promptAddCarToGarage({carData:carPickedAsGuest,source:'login'});
+                if(shouldSave){
+                    await addCarToGarageAndSave(carPickedAsGuest,{makeCurrent:true});
+                    showNotification(`${carPickedAsGuest.carBrandModel||carPickedAsGuest.selectedVariant.model} added to your garage & profile!`,'success');
+                }else{
+                    state.setSessionPriceCar(carPickedAsGuest);
+                }
+                updateProfileUI();
+                const{updateCarSelectorDisplay}=await import('./carSelectorModal.js');
+                updateCarSelectorDisplay();
+                if(state.authRedirectsToCheckout){
+                    state.setAuthRedirect(false);
+                    navigate('/order-details');
+                }else{
+                    await handleNavigation();
+                }
+                return;
+            }else if(!state.userDetails?.selectedVariant){
+                await setCarAsCurrent(carPickedAsGuest);
+            }
         }
         if(state.authRedirectsToCheckout){
             state.setAuthRedirect(false);
@@ -150,6 +172,8 @@ export async function handleVerifyOtp(e){
             navigate('/order-details');
         }else{
             updateProfileUI();
+            const{updateCarSelectorDisplay}=await import('./carSelectorModal.js');
+            updateCarSelectorDisplay();
             showAuthStep('success');
         }
     }catch(error){

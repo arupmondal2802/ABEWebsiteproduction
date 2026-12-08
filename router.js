@@ -197,6 +197,7 @@ export async function showPage(pageName,serviceId,serviceSlug){
             }).catch(err => console.warn('Onboarding module failed to load', err));
         });
     }
+    analytics.trackPageView(pageName, window.location.pathname);
     isNavigating = false;
 }
 

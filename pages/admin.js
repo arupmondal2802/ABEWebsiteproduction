@@ -9,6 +9,8 @@ import { renderCarDatabaseSection, loadCarDatabaseData, bindCarDatabaseListeners
 import { renderProductCategoriesSection, loadProductCategoriesData, bindProductCategoriesListeners } from './adminProductCategories.js';
 import { renderLeadsSection, loadLeadsData, bindLeadsListeners } from './adminLeads.js';
 import { renderOrdersSection, loadOrdersData, bindOrdersListeners } from './adminOrders.js';
+import { renderCustomersSection, loadCustomersData, bindCustomersListeners } from './adminCustomers.js';
+import { renderTrafficSection, loadTrafficData, bindTrafficListeners } from './adminTraffic.js';
 
 const DEFAULT_TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM'];
 const DEFAULT_HUB_COORDS = { lat: 23.4063, lon: 88.5022 }; // Krishnanagar - matches the site's existing default location
@@ -44,7 +46,8 @@ const NAV_GROUPS = [
     { label: 'Orders & Bookings', items: [
         { id: 'orders', label: 'Booked Orders', icon: 'fa-receipt' },
     ] },
-    { label: 'Leads & Enquiries', items: [
+    { label: 'Customers & Leads', items: [
+        { id: 'customers', label: 'Customers List', icon: 'fa-users' },
         { id: 'leads', label: 'Customer Leads', icon: 'fa-user-check' },
     ] },
     { label: 'Homepage', items: [
@@ -54,7 +57,8 @@ const NAV_GROUPS = [
         { id: 'hubs', label: 'Hubs & Outlets', icon: 'fa-map-marker-alt' },
         { id: 'slot-blocks', label: 'Blocked Slots', icon: 'fa-calendar-times' },
     ] },
-    { label: 'Marketing', items: [
+    { label: 'Marketing & Analytics', items: [
+        { id: 'traffic', label: 'Traffic & Visitors', icon: 'fa-chart-line' },
         { id: 'coupons', label: 'Coupons', icon: 'fa-percent' },
         { id: 'addons', label: 'Boost Add-ons', icon: 'fa-plus-circle' },
     ] },
@@ -771,7 +775,9 @@ const loadAdminData = async () => {
     await loadHomepageContentData();
     await loadCarDatabaseData();
     await loadOrdersData(hubsCache);
+    await loadCustomersData();
     await loadLeadsData();
+    await loadTrafficData();
 };
 
 const sectionStyle = (id) => activeSection === id ? '' : 'display:none';
@@ -909,8 +915,16 @@ const renderDashboard = (container) => {
                         ${renderOrdersSection()}
                     </div>
 
+                    <div class="admin-section" data-section="customers" style="${sectionStyle('customers')}">
+                        ${renderCustomersSection()}
+                    </div>
+
                     <div class="admin-section" data-section="leads" style="${sectionStyle('leads')}">
                         ${renderLeadsSection()}
+                    </div>
+
+                    <div class="admin-section" data-section="traffic" style="${sectionStyle('traffic')}">
+                        ${renderTrafficSection()}
                     </div>
 
                     <div class="admin-section" data-section="account" style="${sectionStyle('account')}">
@@ -933,7 +947,9 @@ const renderDashboard = (container) => {
     bindHomepageContentListeners(container);
     bindCarDatabaseListeners(container);
     bindOrdersListeners(container);
+    bindCustomersListeners(container);
     bindLeadsListeners(container);
+    bindTrafficListeners(container);
 
     // Account: Change Password
     container.addEventListener('click', (e) => {

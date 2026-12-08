@@ -1,33 +1,142 @@
-﻿import * as state from '../state.js';
+import * as state from '../state.js';
 import * as api from '../api.js';
 import { navigate } from '../router.js';
-import { updatePageMetadata, showNotification } from '../lib/utils.js';
-export const getUserCars = () => { if (!state.userDetails?.mobile) return []; try { const data = localStorage.getItem('userCars_' + state.userDetails.mobile); return data ? JSON.parse(data) : []; } catch { return []; } };
-export const saveUserCars = (cars) => { if (!state.userDetails?.mobile) return; localStorage.setItem('userCars_' + state.userDetails.mobile, JSON.stringify(cars)); };
-export const addCarToList = (carData) => { const cars = getUserCars(); const newCar = { id: Date.now().toString(), brand: carData.selectedVariant?.brand || '', model: carData.selectedVariant?.model || '', variant: carData.selectedVariant?.name || '', carBrandModel: carData.carBrandModel || '', selectedVariant: carData.selectedVariant, registrationNumber: '', colour: '', fuelType: '' }; cars.push(newCar); saveUserCars(cars); return newCar; };
-const norm = (v) => String(v || '').trim().toLowerCase();
-// A saved car and the profile's current vehicle are two different records of the same thing, so
-// they're matched on the variant identity rather than on an id (saved cars carry a local id the
-// profile has never seen).
-export const isSameVariant = (a, b) => !!a && !!b && norm(a.brand) === norm(b.brand) && norm(a.model) === norm(b.model) && norm(a.name) === norm(b.name);
+import { updatePageMetadata, showNotification, escapeHtml } from '../lib/utils.js';
 
-// The current vehicle and the saved-cars list are two separate stores - the server profile vs
-// per-device localStorage - and nothing ever wrote the former into the latter. So a car picked
-// through the selector, or a profile opened on a second device, showed in the header while My Cars
-// sat empty. Reconcile on read so the list always contains at least the current vehicle.
-export const syncCurrentCarIntoList = () => {
-    const current = state.userDetails?.selectedVariant;
+export const getUserCars = () => {
+    if (!state.userDetails?.mobile) return [];
+    try {
+        const data = localStorage.getItem('userCars_' + state.userDetails.mobile);
+        return data ? JSON.parse(data) : [];
+    } catch {
+        return [];
+    }
+};
+
+export const saveUserCars = (cars) => {
+    if (!state.userDetails?.mobile) return;
+    localStorage.setItem('userCars_' + state.userDetails.mobile, JSON.stringify(cars));
+};
+
+export const addCarToList = (carData) => {
     const cars = getUserCars();
-    if (!current || cars.some(c => isSameVariant(c.selectedVariant, current))) return cars;
-    addCarToList({ carBrandModel: state.userDetails.carBrandModel || [current.brand, current.model].filter(Boolean).join(' '), selectedVariant: current });
-    return getUserCars();
+    const newCar = {
+        id: carData.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        brand: carData.brand || carData.selectedVariant?.brand || '',
+        model: carData.model || carData.selectedVariant?.model || '',
+        variant: carData.variant || carData.selectedVariant?.name || '',
+        carBrandModel: carData.carBrandModel || [carData.selectedVariant?.brand, carData.selectedVariant?.model].filter(Boolean).join(' '),
+        selectedVariant: carData.selectedVariant,
+        registrationNumber: carData.registrationNumber || '',
+        colour: carData.colour || '',
+        fuelType: carData.fuelType || carData.selectedVariant?.fuel_type || '',
+    };
+    cars.push(newCar);
+    saveUserCars(cars);
+    return newCar;
+};
+
+const norm = (v) => String(v || '').trim().toLowerCase();
+
+// A saved car and the profile's current vehicle are matched on variant identity rather than id.
+export const isSameVariant = (a, b) =>
+    !!a && !!b && norm(a.brand) === norm(b.brand) && norm(a.model) === norm(b.model) && norm(a.name) === norm(b.name);
+
+export const isVariantInUserGarage = (variant) => {
+    if (!variant) return false;
+    if (isSameVariant(state.userDetails?.selectedVariant, variant)) return true;
+    const dbCars = Array.isArray(state.userDetails?.garageCars) ? state.userDetails.garageCars : [];
+    if (dbCars.some(c => isSameVariant(c?.selectedVariant, variant))) return true;
+    const localCars = getUserCars();
+    return localCars.some(c => isSameVariant(c?.selectedVariant, variant));
+};
+
+// Reconcile server garageCars + active selectedVariant + localStorage userCars_<mobile> so cars
+// saved on any device always show in My Cars and stay synced with DB.
+export const syncCurrentCarIntoList = () => {
+    if (!state.userDetails?.mobile) return [];
+    let cars = getUserCars();
+    let changed = false;
+
+    const dbCars = Array.isArray(state.userDetails?.garageCars) ? state.userDetails.garageCars : [];
+    for (const dbCar of dbCars) {
+        if (!dbCar?.selectedVariant) continue;
+        if (!cars.some(c => isSameVariant(c.selectedVariant, dbCar.selectedVariant))) {
+            cars = [...cars, {
+                id: dbCar.id || `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                brand: dbCar.brand || dbCar.selectedVariant?.brand || '',
+                model: dbCar.model || dbCar.selectedVariant?.model || '',
+                variant: dbCar.variant || dbCar.selectedVariant?.name || '',
+                carBrandModel: dbCar.carBrandModel || [dbCar.selectedVariant?.brand, dbCar.selectedVariant?.model].filter(Boolean).join(' '),
+                selectedVariant: dbCar.selectedVariant,
+                registrationNumber: dbCar.registrationNumber || '',
+                colour: dbCar.colour || '',
+                fuelType: dbCar.fuelType || dbCar.selectedVariant?.fuel_type || '',
+            }];
+            changed = true;
+        }
+    }
+
+    const current = state.userDetails?.selectedVariant;
+    if (current && !cars.some(c => isSameVariant(c.selectedVariant, current))) {
+        cars = [...cars, {
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            brand: current.brand || '',
+            model: current.model || '',
+            variant: current.name || '',
+            carBrandModel: state.userDetails.carBrandModel || [current.brand, current.model].filter(Boolean).join(' '),
+            selectedVariant: current,
+            registrationNumber: '',
+            colour: '',
+            fuelType: current.fuel_type || '',
+        }];
+        changed = true;
+    }
+
+    if (changed) {
+        saveUserCars(cars);
+        state.setUserDetails({ ...state.userDetails, garageCars: cars });
+    }
+    return cars;
+};
+
+export const addCarToGarageAndSave = async (carData, { makeCurrent = true } = {}) => {
+    if (!carData?.selectedVariant) return null;
+    syncCurrentCarIntoList();
+    let cars = getUserCars();
+    let targetCar = cars.find(c => isSameVariant(c.selectedVariant, carData.selectedVariant));
+    if (!targetCar) {
+        targetCar = addCarToList(carData);
+        cars = getUserCars();
+    }
+
+    state.setSessionPriceCar(null);
+    const carBrandModel = carData.carBrandModel || [carData.selectedVariant.brand, carData.selectedVariant.model].filter(Boolean).join(' ');
+    const updatedDetails = {
+        ...state.userDetails,
+        garageCars: cars,
+        ...(makeCurrent ? { carBrandModel, selectedVariant: carData.selectedVariant } : {}),
+    };
+    state.setUserDetails(updatedDetails);
+    await api.saveCurrentUserProfile();
+
+    const { updateCarSelectorDisplay } = await import('../components/modals/carSelectorModal.js');
+    updateCarSelectorDisplay();
+    return targetCar;
 };
 
 // Promotes a saved car to the profile's current vehicle - the one the header shows and the one
 // service pages price against.
 export const setCarAsCurrent = async (car) => {
     if (!car?.selectedVariant) return false;
-    state.setUserDetails({ ...state.userDetails, carBrandModel: car.carBrandModel, selectedVariant: car.selectedVariant });
+    state.setSessionPriceCar(null);
+    const cars = syncCurrentCarIntoList();
+    state.setUserDetails({
+        ...state.userDetails,
+        carBrandModel: car.carBrandModel,
+        selectedVariant: car.selectedVariant,
+        garageCars: cars,
+    });
     await api.saveCurrentUserProfile();
     const { updateCarSelectorDisplay } = await import('../components/modals/carSelectorModal.js');
     updateCarSelectorDisplay();
@@ -38,19 +147,23 @@ export const renderMyCarsPage = () => {
     updatePageMetadata('My Cars | A Big Engine', 'Manage your saved vehicles');
     const container = document.getElementById('my-cars-content');
     if (!container) return;
-    if (!state.isLoggedIn) { container.innerHTML = '<div class="my-cars-page"><div class="empty-state-view"><i class="fas fa-lock"></i><h3>Please log in</h3></div></div>'; return; }
+    if (!state.isLoggedIn) {
+        container.innerHTML = '<div class="my-cars-page"><div class="empty-state-view"><i class="fas fa-lock"></i><h3>Please log in</h3></div></div>';
+        return;
+    }
     const cars = syncCurrentCarIntoList();
     const currentVariant = state.userDetails?.selectedVariant;
-    const meta = (car) => (car.registrationNumber ? '<span class="car-reg-badge"><i class="fas fa-id-card"></i> ' + car.registrationNumber + '</span>' : '') + (car.colour ? '<span class="car-meta-chip">' + car.colour + '</span>' : '') + (car.fuelType ? '<span class="car-meta-chip">' + car.fuelType + '</span>' : '');
+    const meta = (car) =>
+        (car.registrationNumber ? '<span class="car-reg-badge"><i class="fas fa-id-card"></i> ' + escapeHtml(car.registrationNumber) + '</span>' : '') +
+        (car.colour ? '<span class="car-meta-chip">' + escapeHtml(car.colour) + '</span>' : '') +
+        (car.fuelType ? '<span class="car-meta-chip">' + escapeHtml(car.fuelType) + '</span>' : '');
     const carCard = (car) => {
         const isCurrent = isSameVariant(car.selectedVariant, currentVariant);
-        // The card body still opens the detail page for editing; switching vehicle is its own
-        // explicit control, so arriving here from the header (which sets no return path) is no
-        // longer a dead end.
         const action = isCurrent
             ? '<span class="car-current-badge"><i class="fas fa-check-circle"></i> Current</span>'
-            : '<button class="use-this-car-btn" data-use-car-id="' + car.id + '">Use this car</button>';
-        return '<div class="my-car-card' + (isCurrent ? ' is-current' : '') + '" data-car-id="' + car.id + '" role="button" tabindex="0"><div class="my-car-icon"><i class="fas fa-car"></i></div><div class="my-car-info"><h3>' + (car.carBrandModel || car.brand + ' ' + car.model) + '</h3><p class="car-variant-text">' + (car.variant || '') + '</p><div class="car-meta-row">' + meta(car) + '</div></div><div class="my-car-actions">' + action + '<i class="fas fa-chevron-right car-card-arrow"></i></div></div>';
+            : '<button class="use-this-car-btn" data-use-car-id="' + escapeHtml(car.id) + '">Use this car</button>';
+        const title = escapeHtml(car.carBrandModel || (car.brand + ' ' + car.model));
+        return '<div class="my-car-card' + (isCurrent ? ' is-current' : '') + '" data-car-id="' + escapeHtml(car.id) + '" role="button" tabindex="0"><div class="my-car-icon"><i class="fas fa-car"></i></div><div class="my-car-info"><h3>' + title + '</h3><p class="car-variant-text">' + escapeHtml(car.variant || '') + '</p><div class="car-meta-row">' + meta(car) + '</div></div><div class="my-car-actions">' + action + '<i class="fas fa-chevron-right car-card-arrow"></i></div></div>';
     };
     const carsHtml = cars.length > 0 ? cars.map(carCard).join('') : '<div class="my-cars-empty"><i class="fas fa-car-side"></i><p>No cars added yet</p><p class="empty-sub">Add your first car for personalised recommendations</p></div>';
     const returnTo = sessionStorage.getItem('carSelectReturnTo');
@@ -62,11 +175,11 @@ export const renderMyCarsPage = () => {
     });
     container.querySelectorAll('.use-this-car-btn').forEach(btn => {
         btn.addEventListener('click', async (e) => {
-            e.stopPropagation(); // the card behind it navigates to the detail page
+            e.stopPropagation();
             const car = getUserCars().find(c => c.id === btn.dataset.useCarId);
             if (await setCarAsCurrent(car)) {
                 showNotification(car.carBrandModel + ' is now your current car!', 'success');
-                renderMyCarsPage(); // repaint so the Current badge moves
+                renderMyCarsPage();
             }
         });
     });

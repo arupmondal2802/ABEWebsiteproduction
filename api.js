@@ -213,6 +213,44 @@ export const fetchEnquiries = async () => {
   return data.enquiries || [];
 };
 
+export const fetchAdminCustomers = async () => {
+  const response = await fetch('/api/user-data/customers', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) handleSessionExpired();
+  if (!response.ok || data.status !== 'success') {
+    throw new Error(data.message || `Server responded with ${response.status}`);
+  }
+  return data.customers || [];
+};
+
+export const trackPageVisit = (payload) => {
+  if (typeof window === 'undefined' || !payload) return;
+  try {
+    fetch('/api/user-data/traffic', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      keepalive: true,
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  } catch {}
+};
+
+export const fetchAdminTraffic = async ({ days = '30', channel = 'all' } = {}) => {
+  const params = new URLSearchParams({ days: String(days || '30'), channel: String(channel || 'all') });
+  const response = await fetch(`/api/user-data/traffic?${params}`, {
+    method: 'GET',
+    headers: authHeaders(),
+    credentials: 'same-origin',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) handleSessionExpired();
+  if (!response.ok || data.status !== 'success') {
+    throw new Error(data.message || `Server responded with ${response.status}`);
+  }
+  return data;
+};
+
 export const fetchHubs = async () => {
   const data = await apiGet('/api/user-data/hubs', { hubs: [] });
   return data.hubs || [];

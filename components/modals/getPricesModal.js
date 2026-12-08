@@ -3,6 +3,8 @@ import * as api from '../../api.js';
 import { initializeOtpService } from './authModal.js';
 import { updateProfileUI } from './profileModal.js';
 import { updateCarSelectorDisplay } from './carSelectorModal.js';
+import { promptAddCarToGarage } from './garagePromptModal.js';
+import { isVariantInUserGarage, addCarToGarageAndSave } from '../../pages/myCars.js';
 import { setButtonLoadingState } from '../../dom-helpers.js';
 import { showNotification, escapeHtml } from '../../lib/utils.js';
 import { handleNavigation } from '../../router.js';
@@ -306,7 +308,7 @@ const handleVerifyOtpClick = async () => {
                     mobile: verifiedMobile,
                     firstName,
                     lastName,
-                    selectedVariant: pendingLead.selectedVariant,
+                    garageCars: [],
                     addresses: pendingLead.address ? [{
                         id: `addr_${Date.now()}`,
                         name: 'Home',
@@ -338,17 +340,22 @@ const handleVerifyOtpClick = async () => {
                     mobile: existing.mobile || verifiedMobile,
                     firstName: existing.firstName || firstName,
                     lastName: existing.lastName || lastName,
-                    selectedVariant: pendingLead.selectedVariant,
+                    garageCars: Array.isArray(existing.garageCars) ? existing.garageCars : [],
                     addresses: existingAddresses,
                 },
                 orders: userData.orders || [],
             };
         }
 
-        state.setLoggedIn(true, userData);
-        await api.saveCurrentUserProfile();
+        const carCandidate = {
+            carBrandModel: `${pendingLead.brand} ${pendingLead.model}`.trim(),
+            selectedVariant: pendingLead.selectedVariant,
+        };
 
-        // Persist the lead for the Admin Leads dashboard (best-effort, silent)
+        state.setLoggedIn(true, userData);
+
+        // Persist baseline customer record to DB users table & Admin Leads
+        await api.saveCurrentUserProfile();
         const carDisplay = `${pendingLead.brand} ${pendingLead.model} (${pendingLead.variant})`;
         await api.saveEnquiry({
             name: pendingLead.name,
@@ -359,11 +366,28 @@ const handleVerifyOtpClick = async () => {
         }, { silent: true });
 
         updateProfileUI();
-        updateCarSelectorDisplay();
-
         const unlockedModel = pendingLead.model;
         closeGetPricesModal();
-        showNotification(`Prices unlocked for your ${unlockedModel}!`, 'success', 4000);
+
+        const alreadySaved = isVariantInUserGarage(carCandidate.selectedVariant);
+        if (alreadySaved) {
+            await addCarToGarageAndSave(carCandidate, { makeCurrent: true });
+            showNotification(`Prices unlocked for your ${unlockedModel}!`, 'success', 4000);
+        } else {
+            const shouldSaveToGarage = await promptAddCarToGarage({
+                carData: carCandidate,
+                source: 'price-check',
+            });
+            if (shouldSaveToGarage) {
+                await addCarToGarageAndSave(carCandidate, { makeCurrent: true });
+                showNotification(`${carCandidate.carBrandModel} added to your garage & profile!`, 'success', 4000);
+            } else {
+                state.setSessionPriceCar(carCandidate);
+                showNotification(`Showing prices for ${unlockedModel} (not added to garage).`, 'info', 4000);
+            }
+        }
+
+        updateCarSelectorDisplay();
 
         // Re-render current route in-place so all hidden prices and Book Now buttons unlock immediately
         await handleNavigation();

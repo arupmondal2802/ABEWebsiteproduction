@@ -44,6 +44,7 @@ export const users = pgTable('users', {
   carRearTyresWidth: text('car_rear_tyres_width').notNull().default(''),
   carRearTyresProfile: text('car_rear_tyres_profile').notNull().default(''),
   carRearTyresRadius: text('car_rear_tyres_radius').notNull().default(''),
+  garageCars: jsonb('garage_cars').notNull().default([]),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -315,4 +316,28 @@ export const adminAuth = pgTable('admin_auth', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   singleRow: check('admin_auth_single_row', sql`${table.id} = 1`),
+}));
+
+export const pageVisits = pgTable('page_visits', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  visitedAt: timestamp('visited_at', { withTimezone: true }).notNull().defaultNow(),
+  visitorId: varchar('visitor_id', { length: 64 }).notNull(),
+  sessionId: varchar('session_id', { length: 64 }).notNull(),
+  path: text('path').notNull(),
+  pageName: text('page_name').notNull().default(''),
+  referrerHost: text('referrer_host').notNull().default(''),
+  referrerUrl: text('referrer_url').notNull().default(''),
+  trafficChannel: varchar('traffic_channel', { length: 32 }).notNull().default('direct'),
+  trafficSource: text('traffic_source').notNull().default('Direct'),
+  utmSource: text('utm_source').notNull().default(''),
+  utmMedium: text('utm_medium').notNull().default(''),
+  utmCampaign: text('utm_campaign').notNull().default(''),
+  deviceType: varchar('device_type', { length: 16 }).notNull().default('Desktop'),
+  isNewVisitor: boolean('is_new_visitor').notNull().default(true),
+  isLanding: boolean('is_landing').notNull().default(false),
+}, (table) => ({
+  visitedAtIdx: index('idx_page_visits_visited_at').on(table.visitedAt),
+  channelIdx: index('idx_page_visits_channel').on(table.trafficChannel),
+  visitorIdIdx: index('idx_page_visits_visitor_id').on(table.visitorId),
+  pathIdx: index('idx_page_visits_path').on(table.path),
 }));

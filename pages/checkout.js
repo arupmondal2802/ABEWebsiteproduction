@@ -164,7 +164,8 @@ export const renderOrderDetailsPage = async () => {
     
     const primaryAddress = user.addresses && user.addresses.length > 0 ? user.addresses[0] : null;
     const shippingAddress = primaryAddress ? `${primaryAddress.street}, ${primaryAddress.city} - ${primaryAddress.pincode}` : 'No address saved.';
-    const carDetails = user.selectedVariant ? `${user.selectedVariant.brand} ${user.selectedVariant.model}` : 'No car selected.';
+    const activeCarVariant = state.getActiveCarInfo()?.selectedVariant || user.selectedVariant;
+    const carDetails = activeCarVariant ? `${activeCarVariant.brand} ${activeCarVariant.model}` : 'No car selected.';
 
     container.innerHTML = `
         <div class="checkout-layout">
@@ -221,8 +222,9 @@ const buildOrderItems = (orderId, paymentMethod, razorpayPaymentId = '') => {
     const user = state.userDetails;
     const primaryAddress = user.addresses[0];
     const finalTotal = getFinalTotal();
-    const sv = user.selectedVariant;
-    const bmParts = (user.carBrandModel || '').trim().split(' ');
+    const activeCar = state.getActiveCarInfo() || user;
+    const sv = activeCar.selectedVariant || user.selectedVariant;
+    const bmParts = (activeCar.carBrandModel || user.carBrandModel || '').trim().split(' ');
     const carBrand = (sv?.brand) || (bmParts.length > 1 ? bmParts[0] : '');
     const carModel = (sv?.model) || (bmParts.length > 1 ? bmParts.slice(1).join(' ') : '');
     const carVersion = sv?.name || '';

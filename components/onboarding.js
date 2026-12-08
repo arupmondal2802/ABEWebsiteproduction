@@ -247,7 +247,7 @@ export const checkAndRunOnboarding = async (pageName) => {
     // Wait for DOM to be fully rendered and transitions to finish
     await new Promise(resolve => setTimeout(resolve, 1000));
 
-    const carSelected = state.isLoggedIn ? state.userDetails?.selectedVariant : state.guestSelectedCar;
+    const carSelected = state.getActiveCarInfo()?.selectedVariant;
 
     if (pageName === 'home') {
         if (!carSelected && !isTourCompleted('welcome')) {

@@ -58,7 +58,7 @@ export const addToCart = (serviceId, bookingDetails = null, addons = []) => {
 
     const serviceSegment = service.segment?.toLowerCase();
     const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
-    const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+    const selectedCarInfo = state.getActiveCarInfo();
     
     if (isDynamicPriceService && !selectedCarInfo?.selectedVariant) {
         showNotification('Please select your car to get an accurate price and add this service.', 'error');

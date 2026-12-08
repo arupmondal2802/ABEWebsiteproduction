@@ -193,8 +193,8 @@ export const openCarSelectorModal = async ({ addMode = false } = {}) => {
 export const updateCarSelectorDisplay = () => {
     const trigger = document.getElementById('car-selector-trigger');
     if (!trigger) return;
-    const carIsSelected = state.isLoggedIn ? state.userDetails?.selectedVariant : state.guestSelectedCar?.selectedVariant;
-    const selectedCar = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+    const selectedCar = state.getActiveCarInfo();
+    const carIsSelected = selectedCar?.selectedVariant;
     if (carIsSelected) {
         let modelImageUrl = '';
         if (Array.isArray(state.carDatabase)) {
@@ -237,14 +237,10 @@ export const handleCarSelectionConfirm = async button => {
         if (mData?.variants) { let vArr = Array.isArray(mData.variants) ? mData.variants : Object.entries(mData.variants).map(([name,details])=>({name,...details})); vData = findIC(vArr,'name',v); }
         const finalVariant = vData ? { ...vData, brand: b, model: m } : { brand: b, model: m, name: v };
         const carData = { carBrandModel: b + ' ' + m, selectedVariant: finalVariant };
-        const { addCarToList, setCarAsCurrent } = await import('../../pages/myCars.js');
-        const newCar = addCarToList(carData);
+        const { addCarToGarageAndSave } = await import('../../pages/myCars.js');
         state.setAddCarMode(false);
-        // A user with no current vehicle who adds their first car previously stayed on
-        // "Select Your Car" in the header, with no way to promote it. The first car added is
-        // always the current one; later additions leave the existing choice alone.
         const isFirstCar = !state.userDetails?.selectedVariant;
-        if (isFirstCar) await setCarAsCurrent(newCar);
+        await addCarToGarageAndSave(carData, { makeCurrent: isFirstCar });
         showNotification(carData.carBrandModel + (isFirstCar ? ' is now your current car!' : ' added to My Cars!'), 'success');
         document.getElementById('car-selection-modal')?.classList.add('hidden');
         setButtonLoadingState(button, false);
@@ -270,10 +266,10 @@ export const handleCarSelectionConfirm = async button => {
     if (variantData) {
         const finalVariantData = { ...variantData, brand: brand, model: model };
         const carDataForState = { carBrandModel: `${brand} ${model}`, selectedVariant: finalVariantData };
+        state.setSessionPriceCar(null);
         if (state.isLoggedIn && state.userDetails) {
-            const updatedDetails = { ...state.userDetails, ...carDataForState };
-            state.setUserDetails(updatedDetails);
-            await api.saveCurrentUserProfile();
+            const { addCarToGarageAndSave } = await import('../../pages/myCars.js');
+            await addCarToGarageAndSave(carDataForState, { makeCurrent: true });
         } else {
             state.setGuestSelectedCar(carDataForState);
         }

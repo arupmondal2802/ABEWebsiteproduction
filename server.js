@@ -46,6 +46,15 @@ import {
     updateOrderStatusInNeon,
     readPreviewOrders,
     writePreviewOrders,
+    fetchUserProfileFromNeon,
+    upsertUserProfileInNeon,
+    fetchAllCustomersFromNeon,
+    upsertPreviewCustomer,
+    fetchPreviewCustomersWithCounts,
+    recordPageVisitInNeon,
+    fetchTrafficAnalyticsFromNeon,
+    recordPreviewPageVisit,
+    fetchPreviewTrafficAnalytics,
 } from './lib/neonServicesDb.js';
 import {
     SITE_URL,
@@ -798,6 +807,103 @@ app.patch('/api/user-data/orders/:orderId/status', requireExpressAdmin, async (r
         if (matched === 0) return res.status(404).json({ status: 'error', message: `Order ${orderId} not found.` });
         await writePreviewOrders(orders);
         res.json({ status: 'success', message: 'Order status updated successfully.', orderId, orderStatus: nextStatus, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+const extractExpressCustomerMobile = (req) => {
+    const cookieHeader = String(req.headers.cookie || '');
+    const match = cookieHeader.match(/(?:^|;\s*)abe_customer_sess=([^;]+)/);
+    if (match && match[1]) {
+        try {
+            const payloadB64 = match[1].split('.')[0];
+            if (payloadB64) {
+                const padded = payloadB64.replace(/-/g, '+').replace(/_/g, '/');
+                const decoded = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+                if (decoded?.mobile) return String(decoded.mobile).replace(/\D/g, '').slice(-10);
+            }
+        } catch {}
+    }
+    const fallback = req.body?.mobile || req.query?.mobile || '';
+    return String(fallback).replace(/\D/g, '').slice(-10);
+};
+
+app.get('/api/user-data/customers', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const customers = await fetchAllCustomersFromNeon(dbUrl);
+            return res.json({ status: 'success', customers, storage: 'neon' });
+        }
+        const customers = await fetchPreviewCustomersWithCounts();
+        res.json({ status: 'success', customers, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/user-data/profile', async (req, res) => {
+    try {
+        const mobile = extractExpressCustomerMobile(req);
+        if (!mobile) return res.json({ status: 'notFound' });
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const data = await fetchUserProfileFromNeon(dbUrl, mobile);
+            if (!data) return res.json({ status: 'notFound' });
+            return res.json({ status: 'success', ...data, storage: 'neon' });
+        }
+        const customers = await fetchPreviewCustomersWithCounts();
+        const matched = customers.find((c) => c.mobile === mobile);
+        if (!matched) return res.json({ status: 'notFound' });
+        res.json({ status: 'success', profile: matched, orders: [], storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.put('/api/user-data/profile', async (req, res) => {
+    try {
+        const mobile = extractExpressCustomerMobile(req);
+        if (!mobile) return res.status(400).json({ status: 'error', message: 'Valid customer mobile is required.' });
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            await upsertUserProfileInNeon(dbUrl, mobile, req.body || {});
+            const fresh = await fetchUserProfileFromNeon(dbUrl, mobile);
+            return res.json({ status: 'success', profile: fresh?.profile || { ...(req.body || {}), mobile }, storage: 'neon' });
+        }
+        const updated = await upsertPreviewCustomer(mobile, req.body || {});
+        res.json({ status: 'success', profile: updated, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/user-data/traffic', async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const recorded = await recordPageVisitInNeon(dbUrl, req.body || {});
+            return res.json({ status: 'success', recorded, storage: 'neon' });
+        }
+        const recorded = await recordPreviewPageVisit(req.body || {});
+        res.json({ status: 'success', recorded, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/user-data/traffic', requireExpressAdmin, async (req, res) => {
+    try {
+        const days = String(req.query.days || '30');
+        const channel = String(req.query.channel || 'all');
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const analytics = await fetchTrafficAnalyticsFromNeon(dbUrl, { days, channel });
+            return res.json({ status: 'success', ...analytics, days, channel, storage: 'neon' });
+        }
+        const analytics = await fetchPreviewTrafficAnalytics({ days, channel });
+        res.json({ status: 'success', ...analytics, days, channel, storage: 'preview-cache' });
     } catch (err) {
         res.status(500).json({ status: 'error', message: err.message });
     }

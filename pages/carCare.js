@@ -28,12 +28,26 @@ export const renderCarCarePageToString = (data) => {
         ${renderBreadcrumbsHtml(CAR_CARE_BREADCRUMBS)}
         <h1>Ceramic Coating &amp; Car Detailing in Krishnanagar &amp; Nadia</h1>
         <div class="select-car-prompt">
-            <i class="fas fa-car-side"></i>
+            <i class="fas fa-car-side" aria-hidden="true"></i>
             <h3>Please select your car first</h3>
             <p>This will help us show you exact ceramic coating &amp; detailing prices for your vehicle.</p>
-            <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
+            <div class="select-car-prompt-actions">
+                <button type="button" class="btn" id="select-car-prompt-btn">Select Your Car</button>
+                <button type="button" class="compare-btn compare-packages-btn" data-category="Car Care">
+                    <i class="fas fa-columns" aria-hidden="true"></i> Compare Packages
+                </button>
+            </div>
         </div>
         <div class="service-packages-grid">${servicesHtml}</div>
+        <section class="compare-callout-section" aria-label="Compare Car Care Packages">
+            <div class="compare-callout-copy">
+                <h2>Not sure which Car Care package fits best?</h2>
+                <p>Compare coating durability, paint correction stages, and included steps side-by-side.</p>
+            </div>
+            <button type="button" class="compare-btn compare-packages-btn" data-category="Car Care">
+                <i class="fas fa-columns" aria-hidden="true"></i> Compare Car Care Packages
+            </button>
+        </section>
         ${renderFaqSectionHtml('Ceramic Coating & Detailing FAQs', CATEGORY_FAQS['car-care'])}
     `;
 };
@@ -48,15 +62,20 @@ export const initializeCarCarePage = async () => {
     const pageContainer = document.getElementById('car-care-content');
     if (!pageContainer) return;
 
-    const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+    const selectedCarInfo = state.getActiveCarInfo();
     const selectedVariant = selectedCarInfo?.selectedVariant;
 
     let vehicleHeaderHtml = `
         <div class="select-car-prompt">
-            <i class="fas fa-car-side"></i>
+            <i class="fas fa-car-side" aria-hidden="true"></i>
             <h3>Please select your car first</h3>
             <p>This will help us show you exact ceramic coating &amp; detailing prices for your vehicle.</p>
-            <button class="btn" id="select-car-prompt-btn">Select Your Car</button>
+            <div class="select-car-prompt-actions">
+                <button type="button" class="btn" id="select-car-prompt-btn">Select Your Car</button>
+                <button type="button" class="compare-btn compare-packages-btn" data-category="Car Care">
+                    <i class="fas fa-columns" aria-hidden="true"></i> Compare Packages
+                </button>
+            </div>
         </div>
     `;
 
@@ -73,10 +92,15 @@ export const initializeCarCarePage = async () => {
         vehicleHeaderHtml = `
             <div class="current-vehicle-bar">
                 <div class="current-vehicle-info">
-                    ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle"></i>'}
+                    ${modelImageUrl ? `<img src="${modelImageUrl}" alt="${carName}" class="vehicle-image">` : '<i class="fas fa-check-circle" aria-hidden="true"></i>'}
                     <span>Showing services for: <strong>${carName}</strong></span>
                 </div>
-                <button class="text-btn" id="change-vehicle-btn">Change Vehicle</button>
+                <div class="vehicle-bar-actions">
+                    <button type="button" class="text-btn" id="change-vehicle-btn">Change Vehicle</button>
+                    <button type="button" class="compare-btn compare-packages-btn" data-category="Car Care">
+                        <i class="fas fa-columns" aria-hidden="true"></i> Compare Packages
+                    </button>
+                </div>
             </div>
         `;
     }
@@ -88,6 +112,15 @@ export const initializeCarCarePage = async () => {
         <div class="service-packages-grid">
              ${Array(6).fill(createSkeletonCardHTML()).join('')}
         </div>
+        <section class="compare-callout-section" aria-label="Compare Car Care Packages">
+            <div class="compare-callout-copy">
+                <h2>Not sure which Car Care package fits best?</h2>
+                <p>Compare coating durability, paint correction stages, and included steps side-by-side.</p>
+            </div>
+            <button type="button" class="compare-btn compare-packages-btn" data-category="Car Care">
+                <i class="fas fa-columns" aria-hidden="true"></i> Compare Car Care Packages
+            </button>
+        </section>
         ${renderFaqSectionHtml('Ceramic Coating & Detailing FAQs', CATEGORY_FAQS['car-care'])}
     `;
     

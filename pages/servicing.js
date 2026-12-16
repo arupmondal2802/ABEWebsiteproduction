@@ -27,6 +27,13 @@ export const renderServicingPageToString = (data) => {
     return `
         ${renderBreadcrumbsHtml(SERVICING_BREADCRUMBS)}
         <h1>Doorstep Car Servicing &amp; Repair in Krishnanagar &amp; Nadia</h1>
+        <div class="service-category-notice" role="note">
+            <i class="fas fa-tools" aria-hidden="true"></i>
+            <div>
+                <strong>Minimum Cart Order Above ₹1,499</strong>
+                <p>Orders for these services require a cart total above ₹1,499 to check out (only Washing &amp; Detailing and Detailing &amp; Paint Correction have no minimum order limit). Combine repairs or add services to exceed ₹1,499.</p>
+            </div>
+        </div>
         <div class="service-packages-grid">
             ${servicesHtml}
         </div>
@@ -51,6 +58,13 @@ export const initializeServicingPage = async () => {
     pageContainer.innerHTML = `
         ${renderBreadcrumbsHtml(SERVICING_BREADCRUMBS)}
         <h1>Doorstep Car Servicing &amp; Repair in Krishnanagar &amp; Nadia</h1>
+        <div class="service-category-notice" role="note">
+            <i class="fas fa-tools" aria-hidden="true"></i>
+            <div>
+                <strong>Minimum Cart Order Above ₹1,499</strong>
+                <p>Orders for these services require a cart total above ₹1,499 to check out (only Washing &amp; Detailing and Detailing &amp; Paint Correction have no minimum order limit). Combine repairs or add services to exceed ₹1,499.</p>
+            </div>
+        </div>
         <div class="service-packages-grid">
             ${Array(3).fill(createSkeletonCardHTML()).join('')}
         </div>

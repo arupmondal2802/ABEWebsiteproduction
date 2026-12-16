@@ -6,6 +6,7 @@ import { showNotification, updateCartCountBadge, updatePageMetadata, calculateCa
 import { validateCoupon } from '../lib/coupons.js';
 import { getResolvedHubIdSync } from '../lib/hubs.js';
 import { getUnaccompaniedAddons, describeUnaccompaniedAddons, loadServicesForCartLines } from '../lib/addonProducts.js';
+import { validateServicingMinOrder } from '../lib/cartRules.js';
 import * as analytics from '../analytics.js';
 import { getUserCars } from './myCars.js';
 
@@ -40,6 +41,15 @@ const redirectIfOnlyAddons = async () => {
     const addons = getUnaccompaniedAddons();
     if (addons.length === 0) return false;
     showNotification(describeUnaccompaniedAddons(addons), 'error', 5000);
+    navigate('/my-order');
+    return true;
+};
+
+const redirectIfBelowServicingMinimum = async () => {
+    await loadServicesForCartLines();
+    const check = validateServicingMinOrder(state.cart, getFinalTotal(), state.services);
+    if (check.valid) return false;
+    showNotification(check.message, 'error', 5000);
     navigate('/my-order');
     return true;
 };
@@ -155,6 +165,7 @@ export const renderOrderDetailsPage = async () => {
     }
 
     if (await redirectIfOnlyAddons()) return;
+    if (await redirectIfBelowServicingMinimum()) return;
 
     // Track begin_checkout event
     analytics.trackBeginCheckout(state.cart);
@@ -239,33 +250,38 @@ const buildOrderItems = (orderId, paymentMethod, razorpayPaymentId = '') => {
         (c.carBrandModel || '').toLowerCase() === (user.carBrandModel || '').toLowerCase()
     );
 
-    return state.cart.map(item => ({
-        orderId,
-        userId: user.mobile,
-        userName: `${user.firstName} ${user.lastName}`,
-        orderDate: new Date().toISOString(),
-        totalAmount: finalTotal,
-        paymentMethod,
-        razorpayPaymentId,
-        status: paymentMethod === 'Pay Online' ? 'Paid' : 'Placed',
-        shippingAddress: `${primaryAddress.street}, ${primaryAddress.city} - ${primaryAddress.pincode}`,
-        serviceTypes: state.cart.map(i => i.name).join(', '),
-        itemName: item.name,
-        itemThumbnailSrc: item.thumbnailSrc,
-        itemQuantity: item.quantity,
-        bookingDate: item.bookingDate || '',
-        bookingTime: item.bookingTime || '',
-        hubId: item.hubId || '',
-        itemPrice: item.totalPrice,
-        itemAddons: JSON.stringify(item.addons || []),
-        car_brand: carBrand,
-        car_model: carModel,
-        car_version: carVersion || matchedCar?.variant || '',
-        car_tag: carTag,
-        car_fuel_type: carFuelType || matchedCar?.fuelType || '',
-        car_reg_no: matchedCar?.registrationNumber || '',
-        car_colour: matchedCar?.colour || '',
-    }));
+    return state.cart.map(item => {
+        const matchedService = state.services.find(s => s.id === item.id);
+        return {
+            orderId,
+            userId: user.mobile,
+            userName: `${user.firstName} ${user.lastName}`,
+            orderDate: new Date().toISOString(),
+            totalAmount: finalTotal,
+            paymentMethod,
+            razorpayPaymentId,
+            status: paymentMethod === 'Pay Online' ? 'Paid' : 'Placed',
+            shippingAddress: `${primaryAddress.street}, ${primaryAddress.city} - ${primaryAddress.pincode}`,
+            serviceTypes: state.cart.map(i => i.name).join(', '),
+            itemId: item.id,
+            segment: matchedService?.segment || item.segment || '',
+            itemName: item.name,
+            itemThumbnailSrc: item.thumbnailSrc,
+            itemQuantity: item.quantity,
+            bookingDate: item.bookingDate || '',
+            bookingTime: item.bookingTime || '',
+            hubId: item.hubId || '',
+            itemPrice: item.totalPrice,
+            itemAddons: JSON.stringify(item.addons || []),
+            car_brand: carBrand,
+            car_model: carModel,
+            car_version: carVersion || matchedCar?.variant || '',
+            car_tag: carTag,
+            car_fuel_type: carFuelType || matchedCar?.fuelType || '',
+            car_reg_no: matchedCar?.registrationNumber || '',
+            car_colour: matchedCar?.colour || '',
+        };
+    });
 };
 
 const confirmAndNavigate = async (button, orderItems) => {
@@ -303,6 +319,11 @@ const placeOrder = async (e) => {
     }
 
     if (await redirectIfOnlyAddons()) {
+        setButtonLoadingState(button, false);
+        return;
+    }
+
+    if (await redirectIfBelowServicingMinimum()) {
         setButtonLoadingState(button, false);
         return;
     }
@@ -397,6 +418,7 @@ export const renderPaymentMethodPage = async () => {
     }
 
     if (await redirectIfOnlyAddons()) return;
+    if (await redirectIfBelowServicingMinimum()) return;
 
     progressContainer.innerHTML = renderCheckoutProgressBar('Payment');
     const summaryButtonHtml = `<button id="place-order-btn" class="checkout-btn">Place Order</button>`;

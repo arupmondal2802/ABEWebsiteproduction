@@ -5,6 +5,7 @@ import * as api from '../api.js';
 import { updatePageMetadata, calculateServicePrice } from '../lib/utils.js';
 import * as analytics from '../analytics.js';
 import { slugify } from '../dom-helpers.js';
+import { isProtectionService } from './ppfCeramicGraphene.js';
 import {
     CATEGORY_FAQS,
     getRouteSeoConfig,
@@ -17,7 +18,8 @@ const CATEGORIES = [
     { id: 'all', label: 'All Services', icon: 'fas fa-th-large' },
     { id: 'car wash', label: 'Washing & Detailing', icon: 'fas fa-soap' },
     { id: 'servicing', label: 'Car Servicing & Repair', icon: 'fas fa-tools' },
-    { id: 'car care', label: 'Ceramic & Polishing', icon: 'fas fa-shield-alt' },
+    { id: 'car care', label: 'Detailing & Paint Correction', icon: 'fas fa-sparkles' },
+    { id: 'ppf-ceramic-graphene', label: 'PPF, Ceramic & Graphene', icon: 'fas fa-shield-alt' },
     { id: 'denting & painting', label: 'Denting & Painting', icon: 'fas fa-spray-can' },
     { id: 'tyre replacement', label: 'Tyre & Wheel Care', icon: 'fas fa-dharmachakra' },
     { id: 'battery replacement', label: 'Battery & Jumpstart', icon: 'fas fa-car-battery' }
@@ -222,7 +224,9 @@ export const initializeAllServicesPage = async () => {
             // Category filter
             if (currentCategory !== 'all') {
                 const seg = (s.segment || '').toLowerCase().trim();
-                if (currentCategory === 'denting & painting') {
+                if (currentCategory === 'ppf-ceramic-graphene') {
+                    if (!isProtectionService(s)) return false;
+                } else if (currentCategory === 'denting & painting') {
                     if (!['denting & painting', 'denting painting', 'denting and painting'].includes(seg)) return false;
                 } else if (seg !== currentCategory) {
                     return false;

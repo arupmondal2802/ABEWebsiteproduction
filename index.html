@@ -275,7 +275,7 @@
               {
                 "@type": "Service",
                 "name": "Car Denting & Painting Services",
-                "description": "Precision dent removal, scratch repair, panel replacement, and colour-matched automotive painting by A Big Engine.",
+                "description": "Precision dent removal, scratch repair, panel replacement, and colour-matched automotive painting via doorstep pickup & drop (on-site doorstep denting & painting launching soon).",
                 "url": "https://abigengine.com/services/denting-painting",
                 "provider": {
                   "@id": "https://abigengine.com/#localbusiness"
@@ -445,10 +445,10 @@
                     </a>
                     <a href="/services/car-care" class="service-box" data-service="Car Care" data-nav-link>
                         <div class="service-box-text">
-                            <div class="service-box-title">Ceramic & Polishing</div>
-                            <p class="service-box-desc">9H ceramic coating &amp; swirl removal</p>
+                            <div class="service-box-title">Detailing &amp; Paint Correction</div>
+                            <p class="service-box-desc">Machine polishing, swirl &amp; scratch removal</p>
                         </div>
-                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarCare.webp" alt="Ceramic & Polishing" loading="lazy">
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarCare.webp" alt="Detailing & Paint Correction" loading="lazy">
                     </a>
                     <a href="/services/denting-painting" class="service-box" data-service="Denting & Painting" data-nav-link>
                         <div class="service-box-text">
@@ -457,19 +457,12 @@
                         </div>
                         <img src="/images/denting-painting-icon.jpg" alt="Denting & Painting" loading="lazy">
                     </a>
-                    <a href="/services" class="service-box" data-service="All Services" data-nav-link>
+                    <a href="/services/ppf-ceramic-graphene" class="service-box" data-service="PPF / Graphene / Ceramic" data-nav-link>
                         <div class="service-box-text">
-                            <div class="service-box-title">All Doorstep Services</div>
-                            <p class="service-box-desc">Explore every car service we offer</p>
+                            <div class="service-box-title">PPF / Graphene / Ceramic</div>
+                            <p class="service-box-desc">Paint protection film, 9H &amp; 10H shield</p>
                         </div>
-                        <div class="service-box-icon-wrap">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                                <rect x="14" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                                <rect x="3" y="14" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                                <rect x="14" y="14" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                            </svg>
-                        </div>
+                        <img src="/images/ppf-graphene-ceramic-icon.jpg" alt="PPF / Graphene / Ceramic" loading="lazy" referrerpolicy="no-referrer">
                     </a>
                 </div>
             </section>
@@ -624,6 +617,7 @@
         <div id="battery-replacement-content" class="hidden service-page-container"><h1>Battery Replacement</h1><div class="service-packages-grid"></div></div>
         <div id="tyre-replacement-content" class="hidden service-page-container"><h1>Tyre Replacement</h1><div id="tyre-filter-bar" class="tyre-filter-bar hidden"></div><div class="service-packages-grid" id="tyre-services-grid"></div></div>
         <div id="car-care-content" class="hidden service-page-container"><h1>Car Care</h1><div class="service-packages-grid"></div></div>
+        <div id="ppf-ceramic-graphene-content" class="hidden service-page-container ppf-page-shell"><h1>PPF, Ceramic &amp; Graphene</h1><div class="service-packages-grid"></div></div>
         <div id="servicing-content" class="hidden service-page-container"><h1>Car Servicing &amp; Repair</h1><div class="service-packages-grid"></div></div>
         <div id="denting-painting-content" class="hidden service-page-container"><h1>Denting &amp; Painting</h1><div class="service-packages-grid"></div></div>
         <div id="my-cars-content" class="hidden"></div>
@@ -690,7 +684,8 @@
                 <ul>
                     <li><a href="/services/car-wash" data-nav-link>Car Wash</a></li>
                     <li><a href="/services/our-products" data-nav-link>Our Products</a></li>
-                    <li><a href="/services/car-care" data-nav-link>Car Care</a></li>
+                    <li><a href="/services/car-care" data-nav-link>Detailing &amp; Paint Correction</a></li>
+                    <li><a href="/services/ppf-ceramic-graphene" data-nav-link>PPF, Ceramic &amp; Graphene</a></li>
                     <li><a href="/services/servicing" data-nav-link>Servicing</a></li>
                     <li><a href="/services/denting-painting" data-nav-link>Denting &amp; Painting</a></li>
                     <li><a href="/services/spare-parts" data-nav-link>Spare Parts</a></li>
@@ -805,6 +800,7 @@
                 <div id="profile-dashboard-view"></div>
                 <div id="profile-edit-view" class="hidden"></div>
                 <div id="profile-addresses-view" class="hidden"></div>
+                <div id="profile-dev-manager-reset-view" class="hidden"></div>
                 <div id="profile-address-edit-view" class="hidden">
                     <form id="address-details-form">
                         <input type="hidden" name="id">
@@ -963,6 +959,7 @@
                             <option value="">Select Service Type</option>
                             <option value="Car Wash">Car Wash</option>
                             <option value="Car Care">Car Care / Detailing</option>
+                            <option value="PPF / Ceramic / Graphene">PPF / Ceramic / Graphene</option>
                             <option value="Tyre Replacement">Tyre Replacement</option>
                             <option value="Battery Replacement">Battery Replacement</option>
                             <option value="General Servicing">General Servicing</option>

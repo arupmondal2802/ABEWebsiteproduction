@@ -5,6 +5,7 @@ import { navigate } from '../../router.js';
 import { showNotification, calculateServicePrice, toLocalDateString } from '../../lib/utils.js';
 import { findNearestHub, getCustomerCoords, isSlotBlocked, isWithinBookingWindow, ensureHubsLoaded } from '../../lib/hubs.js';
 import { getBookingCounts } from '../../api.js';
+import * as analytics from '../../analytics.js';
 
 let currentDisplayDate = new Date();
 let modalAddons = [];
@@ -266,8 +267,11 @@ const handleModalInteraction = (e) => {
     if (target.closest('#confirm-booking-btn:not(:disabled)')) {
         const { date, time } = state.currentBookingSelection;
         const added = addToCart(state.currentBookingServiceId, { date, time, hubId: resolvedHub?.hubId }, modalAddons);
-        if (added && state.currentBookingIsBuyNow) {
-            navigate('/my-order');
+        if (added) {
+            analytics.trackAddToCart(currentService, 1, modalAddons);
+            if (state.currentBookingIsBuyNow) {
+                navigate('/my-order');
+            }
         }
         document.getElementById('booking-modal')?.classList.add('hidden');
     }

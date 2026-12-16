@@ -128,7 +128,7 @@ export async function handleVerifyOtp(e){
                     verifyResult?.message ||
                     '');
         if(!accessToken){throw new Error('OTP verification did not return a token to confirm.');}
-        const verifiedMobile=await api.verifyOtpWithServer(accessToken);
+        const verifiedMobile=await api.verifyOtpWithServer(accessToken,mobileNumber);
         if(!verifiedMobile){throw new Error('Could not verify your OTP with the server. Please try again.');}
         // setLoggedIn clears guestSelectedCar, so capture it first.
         const carPickedAsGuest=state.guestSelectedCar;

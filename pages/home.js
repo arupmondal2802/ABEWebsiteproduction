@@ -179,10 +179,10 @@ export const renderHomePageToString = (data) => {
                     </a>
                     <a href="/services/car-care" class="service-box" data-service="Car Care" data-nav-link>
                         <div class="service-box-text">
-                            <div class="service-box-title">Ceramic & Polishing</div>
-                            <p class="service-box-desc">9H ceramic coating &amp; swirl removal</p>
+                            <div class="service-box-title">Detailing &amp; Paint Correction</div>
+                            <p class="service-box-desc">Machine polishing, swirl &amp; scratch removal</p>
                         </div>
-                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarCare.webp" alt="Ceramic & Polishing" loading="lazy">
+                        <img src="https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/Elements/Service%20Icons/Icons_CarCare.webp" alt="Detailing & Paint Correction" loading="lazy">
                     </a>
                     <a href="/services/denting-painting" class="service-box" data-service="Denting & Painting" data-nav-link>
                         <div class="service-box-text">
@@ -191,19 +191,12 @@ export const renderHomePageToString = (data) => {
                         </div>
                         <img src="/images/denting-painting-icon.jpg" alt="Denting & Painting" loading="lazy">
                     </a>
-                    <a href="/services" class="service-box" data-service="All Services" data-nav-link>
+                    <a href="/services/ppf-ceramic-graphene" class="service-box" data-service="PPF / Graphene / Ceramic" data-nav-link>
                         <div class="service-box-text">
-                            <div class="service-box-title">All Doorstep Services</div>
-                            <p class="service-box-desc">Explore every car service we offer</p>
+                            <div class="service-box-title">PPF / Graphene / Ceramic</div>
+                            <p class="service-box-desc">Paint protection film, 9H &amp; 10H shield</p>
                         </div>
-                        <div class="service-box-icon-wrap">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <rect x="3" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                                <rect x="14" y="3" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                                <rect x="3" y="14" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                                <rect x="14" y="14" width="7" height="7" rx="1.5" fill="#1e3a8a"/>
-                            </svg>
-                        </div>
+                        <img src="/images/ppf-graphene-ceramic-icon.jpg" alt="PPF / Graphene / Ceramic" loading="lazy" referrerpolicy="no-referrer">
                     </a>
                 </div>
             </section>

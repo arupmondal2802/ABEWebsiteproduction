@@ -4,6 +4,7 @@ import { createStarRatingDisplay, renderReviewsList, processStepsMap } from '../
 import * as api from '../api.js';
 import { addToCart } from './cart.js';
 import { calculateServicePrice, showNotification, updatePageMetadata, isServicePriceHidden, escapeHtml, isOurProductsService } from '../lib/utils.js';
+import { isDentingPaintingSegment, requiresMinServiceOrder } from '../lib/cartRules.js';
 import * as analytics from '../analytics.js';
 import { buildServiceDetailSeo, renderBreadcrumbsHtml } from '../lib/seo.js';
 
@@ -111,12 +112,25 @@ export const renderServiceDetailPageToString = (service, reviewsOverride = null)
         </div>
     `);
 
+    const segmentNoticeHtml = isDentingPaintingSegment(service.segment)
+        ? `<div class="service-detail-notice" role="note">
+            <i class="fas fa-truck-pickup" aria-hidden="true"></i>
+            <div><strong>Doorstep Pickup &amp; Drop Service:</strong> Denting &amp; Painting is currently carried out at our paint booth via doorstep pickup &amp; drop (not on-site at your doorstep yet — full doorstep service will be launched in the near future). Minimum cart total above ₹1,499 is required to place an order.</div>
+        </div>`
+        : (requiresMinServiceOrder(service.segment)
+            ? `<div class="service-detail-notice" role="note">
+                <i class="fas fa-tools" aria-hidden="true"></i>
+                <div><strong>Minimum Order Note:</strong> Orders for this service require a cart total above ₹1,499 to check out (only Washing &amp; Detailing and Detailing &amp; Paint Correction have no minimum limit).</div>
+            </div>`
+            : '');
+
     const priceBoxHtml = `
         ${availabilityCheckerHtml}
         ${createPriceDisplayString(service).html}
         <p id="car-price-info" class="car-price-info hidden"></p>
         ${service.promoText ? `<p class="promo-text">${service.promoText}</p>` : ''}
         ${actionsHtml}
+        ${segmentNoticeHtml}
     `;
 
     return `

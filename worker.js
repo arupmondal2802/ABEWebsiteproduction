@@ -71,6 +71,7 @@ async function handleSitemapXml(env) {
   [
     '/services/car-wash',
     '/services/car-care',
+    '/services/ppf-ceramic-graphene',
     '/services/servicing',
     '/services/denting-painting',
     '/services/tyre-replacement',

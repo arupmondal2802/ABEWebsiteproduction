@@ -8,6 +8,7 @@ import { createPageTemplate } from './lib/template.js';
 import { renderHomePageToString } from './pages/home.js';
 import { renderCarWashPageToString } from './pages/carWash.js';
 import { renderCarCarePageToString } from './pages/carCare.js';
+import { renderPpfCeramicGraphenePageToString } from './pages/ppfCeramicGraphene.js';
 import { renderTyreReplacementPageToString } from './pages/tyreReplacement.js';
 import { renderBatteryReplacementPageToString } from './pages/batteryReplacement.js';
 import { renderServicingPageToString } from './pages/servicing.js';
@@ -21,6 +22,7 @@ import { MAIN_BACKEND_URL } from './config.js';
 import { normalizeBannersList } from './lib/bannerHelpers.js';
 import { HOMEPAGE_BANNERS, OUR_PRODUCTS, PRODUCT_CATEGORIES } from './lib/productsCatalog.js';
 import { MAX_BULK_SERVICES_ROWS, normalizeBulkServicePayloadItem } from './lib/csvServices.js';
+import { MAX_BULK_CAR_ROWS, normalizeBulkCarPayloadItem } from './lib/csvCarDatabase.js';
 import {
     getConfiguredDatabaseUrl,
     fetchAllServicesFromNeon,
@@ -33,11 +35,19 @@ import {
     verifyAdminPassword,
     getEffectiveAdminHash,
     setAdminPasswordHashInNeon,
+    setPreviewAdminPasswordHash,
     signAdminSessionToken,
     verifyAdminSessionToken,
     extractAdminTokenFromHeaders,
     buildAdminSetCookieHeader,
     buildAdminClearCookieHeader,
+    signCustomerSessionToken,
+    getVerifiedCustomerFromHeaders,
+    isAuthorizedDevManagerCustomer,
+    buildCustomerSetCookieHeader,
+    buildCustomerClearCookieHeader,
+    verifySameOriginHeaders,
+    verifyMsg91AccessTokenNode,
     readPreviewStore,
     writePreviewStore,
     ALLOWED_ORDER_STATUSES,
@@ -55,7 +65,35 @@ import {
     fetchTrafficAnalyticsFromNeon,
     recordPreviewPageVisit,
     fetchPreviewTrafficAnalytics,
+    getConfiguredCrmWebhookApiKey,
+    sanitizeEnquiryPayload,
+    fetchEnquiriesFromNeon,
+    insertEnquiryInNeon,
+    readPreviewEnquiries,
+    insertPreviewEnquiry,
+    buildCarDataTreeFromTables,
+    fetchCarDataFromNeon,
+    fetchCarBrandsFromNeon,
+    fetchCarModelsFromNeon,
+    fetchCarVariantsFromNeon,
+    saveCarBrandInNeon,
+    deleteCarBrandInNeon,
+    saveCarModelInNeon,
+    deleteCarModelInNeon,
+    saveCarVariantInNeon,
+    deleteCarVariantInNeon,
+    bulkUpsertCarDatabaseInNeon,
+    readPreviewCarDb,
+    savePreviewCarBrand,
+    deletePreviewCarBrand,
+    savePreviewCarModel,
+    deletePreviewCarModel,
+    savePreviewCarVariant,
+    deletePreviewCarVariant,
+    bulkUpsertPreviewCarDb,
 } from './lib/neonServicesDb.js';
+import { forwardLeadToCrm } from './lib/crmWebhook.js';
+import { validateOrderServicingMinCapServer } from './lib/cartRules.js';
 import {
     SITE_URL,
     SERVICE_AREAS,
@@ -166,6 +204,10 @@ const fetchFromApi = async (action, params = {}) => {
             const services = await fetchServicesBySegmentFromNeon(dbUrl, params.category);
             return { status: 'success', services };
         }
+        if (action === 'getCarData') {
+            const carData = await fetchCarDataFromNeon(dbUrl);
+            return { status: 'success', carData };
+        }
     }
 
     const cacheKey = `${action}-${JSON.stringify(params)}`;
@@ -265,6 +307,7 @@ app.get('/sitemap.xml', async (req, res) => {
     [
         '/services/car-wash',
         '/services/car-care',
+        '/services/ppf-ceramic-graphene',
         '/services/servicing',
         '/services/denting-painting',
         '/services/tyre-replacement',
@@ -413,6 +456,20 @@ app.get('/services/:categorySlug/:serviceSlug?', async (req, res) => {
             canonicalUrl = `${SITE_URL}${seo.canonicalPath}`;
             pageContent = renderServiceDetailPageToString(normalizedService, serviceReviews);
             initialState = { services: [normalizedService], reviews: serviceReviews };
+        } else if (categorySlug === 'ppf-ceramic-graphene' && !serviceSlug) {
+            const [ppfRes, carCareRes] = await Promise.all([
+                fetchFromApi('getServicesByCategory', { category: 'PPF Ceramic Graphene' }).catch(() => ({ services: [] })),
+                fetchFromApi('getServicesByCategory', { category: 'Car Care' }).catch(() => ({ services: [] })),
+            ]);
+            const seenIds = new Set();
+            const mergedServices = [...(ppfRes?.services || []), ...(carCareRes?.services || [])].filter((svc) => {
+                const key = svc?.id || svc?.title;
+                if (!key || seenIds.has(key)) return false;
+                seenIds.add(key);
+                return true;
+            });
+            initialState = { services: mergedServices };
+            pageContent = `<div id="home-content" class="hidden"></div><div id="ppf-ceramic-graphene-content" class="service-page-container ppf-page-shell">${renderPpfCeramicGraphenePageToString({ services: mergedServices })}</div>`;
         } else if (categorySlug === 'our-products') {
             const { services = OUR_PRODUCTS } = await fetchFromApi('getServicesByCategory', { category: 'Our Products' }).catch(() => ({ services: OUR_PRODUCTS }));
             initialState = { services };
@@ -467,12 +524,14 @@ const requireExpressAdmin = (req, res, next) => {
 
 app.get('/api/admin/me', async (req, res) => {
     const dbUrl = getConfiguredDatabaseUrl();
+    const customerPayload = getVerifiedCustomerFromHeaders(req.headers);
+    const devManagerEligible = isAuthorizedDevManagerCustomer(customerPayload);
     if (!dbUrl) {
-        return res.json({ status: 'success', authenticated: true, storage: 'preview-cache', needsSetup: false });
+        return res.json({ status: 'success', authenticated: true, storage: 'preview-cache', needsSetup: false, devManagerEligible });
     }
     const token = extractAdminTokenFromHeaders(req.headers);
     if (verifyAdminSessionToken(token)) {
-        return res.json({ status: 'success', authenticated: true, storage: 'neon', needsSetup: false });
+        return res.json({ status: 'success', authenticated: true, storage: 'neon', needsSetup: false, devManagerEligible });
     }
     const storedHash = await getEffectiveAdminHash(dbUrl);
     return res.status(401).json({
@@ -480,6 +539,7 @@ app.get('/api/admin/me', async (req, res) => {
         authenticated: false,
         storage: 'neon',
         needsSetup: !storedHash,
+        devManagerEligible,
         message: storedHash ? 'Authentication required.' : 'Set an initial admin password.',
     });
 });
@@ -491,7 +551,7 @@ app.post('/api/admin/setup', async (req, res) => {
         const existingHash = await getEffectiveAdminHash(dbUrl);
         if (existingHash) return res.status(403).json({ status: 'error', message: 'Admin password is already configured.' });
         const pw = String(req.body?.password || '');
-        if (pw.length < 8) return res.status(400).json({ status: 'error', message: 'Password must be at least 8 characters.' });
+        if (pw.length < 8 || pw.length > 128) return res.status(400).json({ status: 'error', message: 'Password must be between 8 and 128 characters.' });
         const newHash = await createAdminPasswordHash(pw);
         await setAdminPasswordHashInNeon(dbUrl, newHash);
         const token = signAdminSessionToken();
@@ -530,8 +590,8 @@ app.post('/api/admin/change-password', requireExpressAdmin, async (req, res) => 
         if (!dbUrl) return res.json({ status: 'success', message: 'Preview mode — password not persisted without DATABASE_URL.' });
         const currentPassword = String(req.body?.currentPassword || '');
         const newPassword = String(req.body?.newPassword || '');
-        if (!currentPassword || newPassword.length < 8) {
-            return res.status(400).json({ status: 'error', message: 'Current password and an 8+ char new password are required.' });
+        if (!currentPassword || newPassword.length < 8 || newPassword.length > 128) {
+            return res.status(400).json({ status: 'error', message: 'Current password and an 8-128 char new password are required.' });
         }
         const storedHash = await getEffectiveAdminHash(dbUrl);
         if (!storedHash || !(await verifyAdminPassword(currentPassword, storedHash))) {
@@ -543,6 +603,67 @@ app.post('/api/admin/change-password', requireExpressAdmin, async (req, res) => 
     } catch (err) {
         res.status(500).json({ status: 'error', message: err.message });
     }
+});
+
+app.post('/api/admin/reset-password-hash', async (req, res) => {
+    try {
+        if (!verifySameOriginHeaders(req.headers)) {
+            return res.status(403).json({ status: 'error', message: 'Invalid request origin.' });
+        }
+        const customerPayload = getVerifiedCustomerFromHeaders(req.headers);
+        if (!customerPayload) {
+            return res.status(401).json({ status: 'error', message: 'Verified customer login required.' });
+        }
+        if (!isAuthorizedDevManagerCustomer(customerPayload)) {
+            return res.status(403).json({ status: 'error', message: 'Restricted exclusively to Development Manager Arup Mondal.' });
+        }
+        const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+        if (newPassword.length < 8 || newPassword.length > 128) {
+            return res.status(400).json({ status: 'error', message: 'New password must be between 8 and 128 characters.' });
+        }
+        const newHash = await createAdminPasswordHash(newPassword);
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            await setAdminPasswordHashInNeon(dbUrl, newHash);
+        } else {
+            await setPreviewAdminPasswordHash(newHash);
+        }
+        const token = signAdminSessionToken();
+        res.setHeader('Set-Cookie', buildAdminSetCookieHeader(token, isExpressSecure(req)));
+        res.json({
+            status: 'success',
+            token,
+            storage: dbUrl ? 'neon' : 'preview-cache',
+            message: dbUrl
+                ? 'Admin password hash reset successfully in Neon PostgreSQL.'
+                : 'Admin password hash reset in preview storage.',
+        });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/auth/verify-otp', async (req, res) => {
+    try {
+        const accessToken = String(req.body?.accessToken || '').trim();
+        if (!accessToken) {
+            return res.status(400).json({ status: 'error', message: 'accessToken is required.' });
+        }
+        const { mobile: verifiedMobile, status, reason } = await verifyMsg91AccessTokenNode(accessToken);
+        if (!verifiedMobile) {
+            return res.status(status || 401).json({ status: 'error', message: reason || 'OTP verification failed.' });
+        }
+        const token = signCustomerSessionToken(verifiedMobile);
+        res.setHeader('Set-Cookie', buildCustomerSetCookieHeader(token, isExpressSecure(req)));
+        res.json({ status: 'success', mobile: verifiedMobile });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+    res.setHeader('Set-Cookie', buildCustomerClearCookieHeader(isExpressSecure(req)));
+    res.json({ status: 'success' });
 });
 
 app.get('/api/content/product-categories', async (req, res) => {
@@ -713,6 +834,244 @@ app.delete('/api/content/services/:id', requireExpressAdmin, async (req, res) =>
     }
 });
 
+const fetchExpressSeedCarData = async () => {
+    try {
+        const neonRes = await fetch(`${NEON_API_URL}/api/content/car-data`);
+        if (neonRes.ok) {
+            const neonJson = await neonRes.json();
+            if (neonJson?.status === 'success' && Array.isArray(neonJson.carData)) return neonJson.carData;
+        }
+    } catch (_) {}
+    try {
+        const url = new URL(MAIN_BACKEND_URL);
+        url.searchParams.append('action', 'getCarData');
+        const r = await fetch(url.toString());
+        const json = await r.json();
+        return Array.isArray(json?.carData) ? json.carData : [];
+    } catch (_) {
+        return [];
+    }
+};
+
+app.get('/api/content/car-data', async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const carData = await fetchCarDataFromNeon(dbUrl);
+            return res.json({ status: 'success', carData, storage: 'neon' });
+        }
+        const preview = await readPreviewCarDb(fetchExpressSeedCarData);
+        const carData = buildCarDataTreeFromTables(preview.carBrands, preview.carModels, preview.carVariants);
+        res.json({ status: 'success', carData, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/content/car-database/bulk', requireExpressAdmin, async (req, res) => {
+    try {
+        const incoming = req.body?.rows;
+        if (!Array.isArray(incoming) || incoming.length === 0) {
+            return res.status(400).json({ status: 'error', message: 'rows array must contain at least one car entry.' });
+        }
+        if (incoming.length > MAX_BULK_CAR_ROWS) {
+            return res.status(400).json({ status: 'error', message: `Bulk upload is limited to ${MAX_BULK_CAR_ROWS} rows per request.` });
+        }
+        const validationErrors = [];
+        const normalizedEntries = [];
+        incoming.forEach((item, idx) => {
+            const resItem = normalizeBulkCarPayloadItem(item, idx);
+            if (!resItem.ok) validationErrors.push(resItem.error);
+            else normalizedEntries.push(resItem.entry);
+        });
+        if (validationErrors.length > 0) {
+            return res.status(400).json({ status: 'error', message: validationErrors[0], errors: validationErrors.slice(0, 20) });
+        }
+
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) {
+            const stats = await bulkUpsertCarDatabaseInNeon(dbUrl, normalizedEntries);
+            ssrCache.delete('getCarData-{}');
+            return res.json({
+                status: 'success',
+                message: `Processed ${normalizedEntries.length} car row(s) in Neon PostgreSQL.`,
+                savedCount: normalizedEntries.length,
+                stats,
+                storage: 'neon',
+            });
+        }
+
+        const stats = await bulkUpsertPreviewCarDb(normalizedEntries, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        res.json({
+            status: 'success',
+            message: `Processed ${normalizedEntries.length} car row(s) in preview storage.`,
+            savedCount: normalizedEntries.length,
+            stats,
+            storage: 'preview-cache',
+            warning: 'DATABASE_URL is not configured in Secrets yet — saved to local preview storage only.',
+        });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/content/car-brands', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) return res.json({ status: 'success', carBrands: await fetchCarBrandsFromNeon(dbUrl), storage: 'neon' });
+        const preview = await readPreviewCarDb(fetchExpressSeedCarData);
+        res.json({ status: 'success', carBrands: preview.carBrands, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/content/car-brands', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const id = dbUrl
+            ? await saveCarBrandInNeon(dbUrl, req.body || {}, null)
+            : await savePreviewCarBrand(req.body || {}, null, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        res.json({ status: 'success', message: 'Car brand created.', id, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.put('/api/content/car-brands/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const id = dbUrl
+            ? await saveCarBrandInNeon(dbUrl, req.body || {}, req.params.id)
+            : await savePreviewCarBrand(req.body || {}, req.params.id, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        if (!id) return res.status(404).json({ status: 'error', message: 'Car brand not found.' });
+        res.json({ status: 'success', message: 'Car brand updated.', id, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.delete('/api/content/car-brands/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const deleted = dbUrl
+            ? await deleteCarBrandInNeon(dbUrl, req.params.id)
+            : await deletePreviewCarBrand(req.params.id, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        if (!deleted) return res.status(404).json({ status: 'error', message: 'Car brand not found.' });
+        res.json({ status: 'success', message: 'Car brand deleted.', storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/content/car-models', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) return res.json({ status: 'success', carModels: await fetchCarModelsFromNeon(dbUrl), storage: 'neon' });
+        const preview = await readPreviewCarDb(fetchExpressSeedCarData);
+        res.json({ status: 'success', carModels: preview.carModels, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/content/car-models', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const id = dbUrl
+            ? await saveCarModelInNeon(dbUrl, req.body || {}, null)
+            : await savePreviewCarModel(req.body || {}, null, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        res.json({ status: 'success', message: 'Car model created.', id, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.put('/api/content/car-models/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const id = dbUrl
+            ? await saveCarModelInNeon(dbUrl, req.body || {}, req.params.id)
+            : await savePreviewCarModel(req.body || {}, req.params.id, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        if (!id) return res.status(404).json({ status: 'error', message: 'Car model not found.' });
+        res.json({ status: 'success', message: 'Car model updated.', id, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.delete('/api/content/car-models/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const deleted = dbUrl
+            ? await deleteCarModelInNeon(dbUrl, req.params.id)
+            : await deletePreviewCarModel(req.params.id, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        if (!deleted) return res.status(404).json({ status: 'error', message: 'Car model not found.' });
+        res.json({ status: 'success', message: 'Car model deleted.', storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/content/car-variants', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        if (dbUrl) return res.json({ status: 'success', carVariants: await fetchCarVariantsFromNeon(dbUrl), storage: 'neon' });
+        const preview = await readPreviewCarDb(fetchExpressSeedCarData);
+        res.json({ status: 'success', carVariants: preview.carVariants, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/content/car-variants', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const id = dbUrl
+            ? await saveCarVariantInNeon(dbUrl, req.body || {}, null)
+            : await savePreviewCarVariant(req.body || {}, null, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        res.json({ status: 'success', message: 'Car variant created.', id, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.put('/api/content/car-variants/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const id = dbUrl
+            ? await saveCarVariantInNeon(dbUrl, req.body || {}, req.params.id)
+            : await savePreviewCarVariant(req.body || {}, req.params.id, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        if (!id) return res.status(404).json({ status: 'error', message: 'Car variant not found.' });
+        res.json({ status: 'success', message: 'Car variant updated.', id, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.delete('/api/content/car-variants/:id', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const deleted = dbUrl
+            ? await deleteCarVariantInNeon(dbUrl, req.params.id)
+            : await deletePreviewCarVariant(req.params.id, fetchExpressSeedCarData);
+        ssrCache.delete('getCarData-{}');
+        if (!deleted) return res.status(404).json({ status: 'error', message: 'Car variant not found.' });
+        res.json({ status: 'success', message: 'Car variant deleted.', storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
 app.get('/api/user-data/orders', requireExpressAdmin, async (req, res) => {
     try {
         const dbUrl = getConfiguredDatabaseUrl();
@@ -730,7 +1089,8 @@ app.get('/api/user-data/orders', requireExpressAdmin, async (req, res) => {
 app.post('/api/user-data/orders', async (req, res) => {
     try {
         const rawItems = Array.isArray(req.body) ? req.body : [req.body];
-        const items = rawItems.filter(Boolean).map((raw) => ({
+        const filteredRaw = rawItems.filter(Boolean);
+        const items = filteredRaw.map((raw) => ({
             orderId: String(raw.orderId || `ABE-${Date.now()}`).trim(),
             userId: String(raw.userId || raw.userMobile || '').replace(/\D/g, '').slice(-10),
             userName: String(raw.userName || '').trim(),
@@ -769,6 +1129,16 @@ app.post('/api/user-data/orders', async (req, res) => {
             return res.status(400).json({ status: 'error', message: 'Order payload must include at least one item.' });
         }
         const dbUrl = getConfiguredDatabaseUrl();
+        const catalogServices = dbUrl
+            ? await fetchAllServicesFromNeon(dbUrl).catch(() => [])
+            : await (async () => {
+                const { services = [] } = await fetchFromApi('getAllServices').catch(() => ({ services: OUR_PRODUCTS }));
+                return mergePreviewStoreIntoList([...services, ...OUR_PRODUCTS]);
+            })();
+        const servicingCapCheck = validateOrderServicingMinCapServer(filteredRaw, catalogServices);
+        if (!servicingCapCheck.valid) {
+            return res.status(400).json({ status: 'error', message: servicingCapCheck.message });
+        }
         if (dbUrl) {
             await insertOrdersInNeon(dbUrl, items);
             return res.json({ status: 'success', orders: items, storage: 'neon' });
@@ -813,20 +1183,9 @@ app.patch('/api/user-data/orders/:orderId/status', requireExpressAdmin, async (r
 });
 
 const extractExpressCustomerMobile = (req) => {
-    const cookieHeader = String(req.headers.cookie || '');
-    const match = cookieHeader.match(/(?:^|;\s*)abe_customer_sess=([^;]+)/);
-    if (match && match[1]) {
-        try {
-            const payloadB64 = match[1].split('.')[0];
-            if (payloadB64) {
-                const padded = payloadB64.replace(/-/g, '+').replace(/_/g, '/');
-                const decoded = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
-                if (decoded?.mobile) return String(decoded.mobile).replace(/\D/g, '').slice(-10);
-            }
-        } catch {}
-    }
-    const fallback = req.body?.mobile || req.query?.mobile || '';
-    return String(fallback).replace(/\D/g, '').slice(-10);
+    const verified = getVerifiedCustomerFromHeaders(req.headers);
+    if (verified?.mobile) return verified.mobile;
+    return '';
 };
 
 app.get('/api/user-data/customers', requireExpressAdmin, async (req, res) => {
@@ -904,6 +1263,50 @@ app.get('/api/user-data/traffic', requireExpressAdmin, async (req, res) => {
         }
         const analytics = await fetchPreviewTrafficAnalytics({ days, channel });
         res.json({ status: 'success', ...analytics, days, channel, storage: 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.get('/api/user-data/enquiries', requireExpressAdmin, async (req, res) => {
+    try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const enquiries = dbUrl
+            ? await fetchEnquiriesFromNeon(dbUrl)
+            : await readPreviewEnquiries();
+        res.json({ status: 'success', enquiries, storage: dbUrl ? 'neon' : 'preview-cache' });
+    } catch (err) {
+        res.status(500).json({ status: 'error', message: err.message });
+    }
+});
+
+app.post('/api/user-data/enquiries', async (req, res) => {
+    try {
+        const clean = sanitizeEnquiryPayload(req.body || {});
+        if (!clean.name || clean.mobile.length !== 10) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'Cannot save enquiry without name and valid 10-digit mobile number.',
+            });
+        }
+        const dbUrl = getConfiguredDatabaseUrl();
+        const entry = dbUrl
+            ? await insertEnquiryInNeon(dbUrl, clean)
+            : await insertPreviewEnquiry(clean);
+        let crmSynced = false;
+        if (!clean.skipCrmForward) {
+            const crmResult = await forwardLeadToCrm(clean, {
+                apiKey: getConfiguredCrmWebhookApiKey(),
+            });
+            crmSynced = Boolean(crmResult.sent);
+        }
+        res.json({
+            status: 'success',
+            message: 'Enquiry saved successfully.',
+            enquiry: entry,
+            crmSynced,
+            storage: dbUrl ? 'neon' : 'preview-cache',
+        });
     } catch (err) {
         res.status(500).json({ status: 'error', message: err.message });
     }

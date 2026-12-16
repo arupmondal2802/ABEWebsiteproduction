@@ -181,6 +181,8 @@ export const enquiries = pgTable('enquiries', {
   car: text('car'),
   address: text('address'),
   service: text('service'),
+  price: text('price'),
+  status: text('status').notNull().default('Verified'),
 });
 
 // --- Main Content backend: services / homepage content / car database ---

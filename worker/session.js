@@ -29,7 +29,7 @@ export const signSession = async (payload, secret) => {
 };
 
 export const verifySession = async (token, secret) => {
-  if (!token || !token.includes('.')) return null;
+  if (!secret || !token || !token.includes('.')) return null;
   const [payloadB64, sigB64] = token.split('.');
   if (!payloadB64 || !sigB64) return null;
   try {
@@ -58,7 +58,7 @@ export const parseCookies = (request) => {
 };
 
 export const buildSetCookie = (name, value, { maxAgeSeconds }) =>
-  `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+  `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${maxAgeSeconds}`;
 
 export const buildClearCookie = (name) =>
-  `${name}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+  `${name}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`;

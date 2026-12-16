@@ -1,7 +1,7 @@
 
 
 
-import*as state from'./state.js';import * as analytics from './analytics.js';import { updatePageMetadata } from './lib/utils.js';const hideAllPages=()=>{const allContentIds=['home-content','about-us-content','all-services-content','car-wash-content','battery-replacement-content','tyre-replacement-content','car-care-content','service-detail-page-content','my-order-content','my-orders-list-content','order-details-content','payment-method-content','order-confirmation-content','legal-policies-content','servicing-content','denting-painting-content','our-products-content','spare-parts-content','my-cars-content','car-detail-content','admin-content','areas-content'];allContentIds.forEach(id=>document.getElementById(id)?.classList.add('hidden'));document.getElementById('nav-back-btn')?.classList.add('hidden');};let clearPageIntervals=()=>{};let isNavigating = false;
+import*as state from'./state.js';import * as analytics from './analytics.js';import { updatePageMetadata } from './lib/utils.js';const hideAllPages=()=>{const allContentIds=['home-content','about-us-content','all-services-content','car-wash-content','battery-replacement-content','tyre-replacement-content','car-care-content','ppf-ceramic-graphene-content','service-detail-page-content','my-order-content','my-orders-list-content','order-details-content','payment-method-content','order-confirmation-content','legal-policies-content','servicing-content','denting-painting-content','our-products-content','spare-parts-content','my-cars-content','car-detail-content','admin-content','areas-content'];allContentIds.forEach(id=>document.getElementById(id)?.classList.add('hidden'));document.getElementById('nav-back-btn')?.classList.add('hidden');};let clearPageIntervals=()=>{};let isNavigating = false;
 
 export async function showPage(pageName,serviceId,serviceSlug){
     if (isNavigating) return;
@@ -24,7 +24,7 @@ export async function showPage(pageName,serviceId,serviceSlug){
         state.setUserDetails(null);
     }
 
-    const servicePages=['services','car-wash','battery-replacement','tyre-replacement','car-care','service-detail','servicing','denting-painting','our-products','spare-parts'];
+    const servicePages=['services','car-wash','battery-replacement','tyre-replacement','car-care','ppf-ceramic-graphene','service-detail','servicing','denting-painting','our-products','spare-parts'];
     const isHomePage=pageName==='home';
     const isAboutPage=pageName==='about-us';
     const isServicePage=servicePages.includes(pageName);
@@ -81,6 +81,10 @@ export async function showPage(pageName,serviceId,serviceSlug){
         case'car-care':
             activeContent=document.getElementById('car-care-content');
             import('./pages/carCare.js').then(carCare => carCare.initializeCarCarePage());
+            break;
+        case'ppf-ceramic-graphene':
+            activeContent=document.getElementById('ppf-ceramic-graphene-content');
+            import('./pages/ppfCeramicGraphene.js').then(m => m.initializePpfCeramicGraphenePage());
             break;
         case'servicing':
             activeContent=document.getElementById('servicing-content');

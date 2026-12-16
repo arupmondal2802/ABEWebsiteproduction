@@ -2,11 +2,36 @@ import * as state from './state.js';
 import { calculateServicePrice } from './lib/utils.js';
 import { classifyTrafficAttribution } from './lib/trafficAnalytics.js';
 import { trackPageVisit } from './api.js';
+import { ensureAnalyticsStubs, GA4_MEASUREMENT_ID } from './lib/thirdPartyScripts.js';
+
+const parseAnalyticsPrice = (rawPrice) => {
+    if (typeof rawPrice === 'number') {
+        return Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice) : 0;
+    }
+    const parsed = parseFloat(String(rawPrice || '').replace(/[^\d.]/g, ''));
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
+};
+
+const pushDataLayer = (payload) => {
+    if (typeof window === 'undefined') return;
+    ensureAnalyticsStubs();
+    window.dataLayer.push(payload);
+};
+
+const trackGtag = (command, eventName, params = {}) => {
+    if (typeof window === 'undefined') return;
+    ensureAnalyticsStubs();
+    if (typeof window.gtag === 'function') {
+        window.gtag(command, eventName, params);
+    }
+};
 
 /**
- * Helper to ensure fbq exists before calling (Meta Pixel)
+ * Helper to ensure fbq queue stub exists before calling (Meta Pixel).
  */
 const trackFB = (eventName, params = {}) => {
+    if (typeof window === 'undefined') return;
+    ensureAnalyticsStubs();
     if (typeof window.fbq === 'function') {
         window.fbq('track', eventName, params);
     }
@@ -50,9 +75,8 @@ export const trackViewItemList = (services, categoryName) => {
     }).filter(Boolean);
 
     if (items.length > 0) {
-        window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({ ecommerce: null });
-        window.dataLayer.push({
+        pushDataLayer({ ecommerce: null });
+        pushDataLayer({
             event: 'view_item_list',
             ecommerce: {
                 item_list_id: categoryName.toLowerCase().replace(/\s+/g, '_'),
@@ -67,10 +91,9 @@ export const trackViewItem = (service) => {
     const item = transformServiceToAnalyticsItem(service, 1);
     if (!item) return;
 
-    // GA4
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({ ecommerce: null });
-    window.dataLayer.push({
+    // GA4 / GTM DataLayer
+    pushDataLayer({ ecommerce: null });
+    pushDataLayer({
         event: 'view_item',
         ecommerce: {
             currency: 'INR',
@@ -79,7 +102,7 @@ export const trackViewItem = (service) => {
         }
     });
 
-    // Meta Pixel
+    // Meta Pixel (queued cleanly if fbevents.js hasn't finished downloading yet)
     trackFB('ViewContent', {
         content_name: item.item_name,
         content_category: item.item_category,
@@ -94,8 +117,7 @@ export const trackShare = (service, method = 'web_share') => {
     if (!service || typeof window === 'undefined') return;
     const seg = String(service.segment || '').trim().toLowerCase();
     const contentType = seg === 'our products' || seg === 'products' ? 'product' : 'service';
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
+    pushDataLayer({
         event: 'share',
         method,
         content_type: contentType,
@@ -107,10 +129,9 @@ export const trackAddToCart = (service, quantity, addons = []) => {
     const item = transformServiceToAnalyticsItem(service, quantity, addons);
     if (!item) return;
 
-    // GA4
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({ ecommerce: null });
-    window.dataLayer.push({
+    // GA4 / GTM DataLayer
+    pushDataLayer({ ecommerce: null });
+    pushDataLayer({
         event: 'add_to_cart',
         ecommerce: {
             currency: 'INR',
@@ -136,9 +157,8 @@ export const trackRemoveFromCart = (cartItem) => {
     const item = transformServiceToAnalyticsItem(service, cartItem.quantity, cartItem.addons);
     if (!item) return;
 
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({ ecommerce: null });
-    window.dataLayer.push({
+    pushDataLayer({ ecommerce: null });
+    pushDataLayer({
         event: 'remove_from_cart',
         ecommerce: {
             currency: 'INR',
@@ -159,9 +179,8 @@ export const trackViewCart = (cart) => {
 
     const totalValue = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({ ecommerce: null });
-    window.dataLayer.push({
+    pushDataLayer({ ecommerce: null });
+    pushDataLayer({
         event: 'view_cart',
         ecommerce: {
             currency: 'INR',
@@ -182,10 +201,9 @@ export const trackBeginCheckout = (cart) => {
 
     const totalValue = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
-    // GA4
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({ ecommerce: null });
-    window.dataLayer.push({
+    // GA4 / GTM DataLayer
+    pushDataLayer({ ecommerce: null });
+    pushDataLayer({
         event: 'begin_checkout',
         ecommerce: {
             currency: 'INR',
@@ -208,29 +226,30 @@ export const trackPurchase = (orderItems, transactionId, totalValue, shipping) =
     if (!orderItems || orderItems.length === 0) return;
 
     const items = orderItems.map(orderItem => {
-         const service = state.services.find(s => s.title === orderItem.itemName);
-         if (!service) return null;
-         
-         let addons = [];
-         try {
-             if (orderItem.itemAddons && typeof orderItem.itemAddons === 'string' && orderItem.itemAddons.trim() !== '[]') {
+        const service = state.services.find(s => s.title === orderItem.itemName);
+        if (!service) return null;
+
+        let addons = [];
+        try {
+            if (orderItem.itemAddons && typeof orderItem.itemAddons === 'string' && orderItem.itemAddons.trim() !== '[]') {
                 const parsed = JSON.parse(orderItem.itemAddons);
                 if (Array.isArray(parsed)) addons = parsed;
-             }
-         } catch(e) { console.error('Could not parse addons for purchase event', e); }
+            }
+        } catch (e) { console.error('Could not parse addons for purchase event', e); }
 
-         return transformServiceToAnalyticsItem(service, orderItem.itemQuantity, addons);
+        return transformServiceToAnalyticsItem(service, orderItem.itemQuantity, addons);
     }).filter(Boolean);
 
-    // GA4
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({ ecommerce: null });
-    window.dataLayer.push({
+    const numericValue = Number(totalValue) || 0;
+
+    // GA4 / GTM DataLayer
+    pushDataLayer({ ecommerce: null });
+    pushDataLayer({
         event: 'purchase',
         ecommerce: {
             transaction_id: transactionId,
-            value: totalValue,
-            shipping: shipping,
+            value: numericValue,
+            shipping: Number(shipping) || 0,
             currency: 'INR',
             items: items
         }
@@ -238,10 +257,92 @@ export const trackPurchase = (orderItems, transactionId, totalValue, shipping) =
 
     // Meta Pixel
     trackFB('Purchase', {
-        value: totalValue,
+        value: numericValue,
         currency: 'INR',
         content_ids: items.map(i => i.item_id),
-        content_type: 'product'
+        content_type: 'product',
+        num_items: items.length
+    });
+};
+
+export const trackLead = ({
+    service = '',
+    car = '',
+    price = '',
+    source = 'Website',
+    status = 'Unverified',
+    method = 'get_prices',
+} = {}) => {
+    if (typeof window === 'undefined') return;
+    const numericValue = parseAnalyticsPrice(price);
+    const serviceLabel = String(service || 'Service Enquiry').trim();
+    const carLabel = String(car || '').trim();
+
+    // GTM DataLayer
+    pushDataLayer({
+        event: 'generate_lead',
+        currency: 'INR',
+        value: numericValue,
+        lead_source: source,
+        lead_status: status,
+        lead_method: method,
+        item_name: serviceLabel,
+        car_model: carLabel,
+    });
+
+    // Direct GA4 measurement
+    trackGtag('event', 'generate_lead', {
+        send_to: GA4_MEASUREMENT_ID,
+        currency: 'INR',
+        value: numericValue,
+        lead_source: source,
+        method,
+        item_name: serviceLabel,
+    });
+
+    // Meta Pixel Lead conversion
+    trackFB('Lead', {
+        content_name: serviceLabel,
+        content_category: carLabel || 'Automotive Service',
+        value: numericValue,
+        currency: 'INR',
+        status,
+    });
+};
+
+export const trackLeadVerified = ({
+    service = '',
+    car = '',
+    price = '',
+    method = 'otp',
+} = {}) => {
+    if (typeof window === 'undefined') return;
+    const numericValue = parseAnalyticsPrice(price);
+    const serviceLabel = String(service || 'Service Enquiry').trim();
+    const carLabel = String(car || '').trim();
+
+    pushDataLayer({
+        event: 'otp_verified',
+        method,
+        item_name: serviceLabel,
+        car_model: carLabel,
+        value: numericValue,
+        currency: 'INR',
+    });
+
+    trackGtag('event', 'otp_verified', {
+        send_to: GA4_MEASUREMENT_ID,
+        method,
+        item_name: serviceLabel,
+        value: numericValue,
+        currency: 'INR',
+    });
+
+    trackFB('CompleteRegistration', {
+        content_name: serviceLabel,
+        status: true,
+        value: numericValue,
+        currency: 'INR',
     });
 };
 
@@ -370,15 +471,30 @@ export const trackPageView = (pageName = '', pathOverride = '') => {
     const { visitorId, sessionId, isNewVisitor } = resolveVisitorAndSession();
     const { attribution, isLanding } = resolveSessionAttribution();
 
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
+    // 1. GTM DataLayer page_view
+    pushDataLayer({
         event: 'page_view',
         page_path: currentPath,
+        page_title: document.title || '',
         page_name: pageName || 'page',
         traffic_channel: attribution.trafficChannel,
         traffic_source: attribution.trafficSource,
     });
 
+    // 2. Direct GA4 page_view (for both initial load and SPA navigation)
+    trackGtag('event', 'page_view', {
+        send_to: GA4_MEASUREMENT_ID,
+        page_path: currentPath,
+        page_title: document.title || '',
+        page_location: window.location.href,
+        traffic_channel: attribution.trafficChannel,
+        traffic_source: attribution.trafficSource,
+    });
+
+    // 3. Meta Pixel PageView (for both initial load and every SPA route transition)
+    trackFB('PageView');
+
+    // 4. First-party organic traffic analytics
     trackPageVisit({
         visitorId,
         sessionId,

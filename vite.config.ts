@@ -22,7 +22,9 @@ export default defineConfig(({ mode }) => {
               ignored: [
                 '**/node_modules/**',
                 '**/.git/**',
+                '**/.aistudio/**',
                 '**/.gmp_cache/**',
+                '**/db/**',
                 '**/dist/**',
                 '**/public/**',
                 '**/scripts/**',

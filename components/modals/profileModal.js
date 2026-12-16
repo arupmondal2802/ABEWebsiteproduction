@@ -11,6 +11,134 @@ import { loadLeaflet } from '../../lib/leaflet.js';
 let map = null;
 let marker = null;
 
+const DEV_MANAGER_MOBILE = '9635590551';
+let devManagerEligibleServer = false;
+
+const isDevManagerClient = () =>
+    Boolean(state.isLoggedIn && String(state.userDetails?.mobile || '').replace(/\D/g, '').slice(-10) === DEV_MANAGER_MOBILE);
+
+const generateStrongAdminPassword = () => {
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => charset[b % charset.length]).join('');
+};
+
+const ensureDevManagerResetViewEl = () => {
+    let view = document.getElementById('profile-dev-manager-reset-view');
+    if (!view) {
+        const body = document.querySelector('#profile-page-modal .profile-modal-body');
+        if (body) {
+            view = document.createElement('div');
+            view.id = 'profile-dev-manager-reset-view';
+            view.className = 'hidden';
+            body.appendChild(view);
+        }
+    }
+    return view;
+};
+
+const renderDevManagerResetView = () => {
+    const view = ensureDevManagerResetViewEl();
+    if (!view) return;
+    if (!isDevManagerClient() || !devManagerEligibleServer) {
+        view.innerHTML = `<div class="no-data-message" style="padding:32px 20px"><p>Restricted exclusively to Development Manager Arup Mondal (9635590551).</p></div>`;
+        return;
+    }
+    view.innerHTML = `
+        <div class="dev-manager-profile-reset">
+            <div class="dev-manager-header">
+                <span class="dev-manager-badge"><i class="fas fa-user-shield"></i> Development Manager &middot; Arup Mondal</span>
+            </div>
+            <p class="dev-manager-desc">Reset the Admin Panel password hash on the server directly using your verified 9635590551 session.</p>
+            <form id="pm-dev-manager-reset-form" novalidate>
+                <div class="form-group">
+                    <label for="pm-dm-new-pw">New Admin Password *</label>
+                    <div class="dev-manager-pw-row">
+                        <input type="password" id="pm-dm-new-pw" class="form-group-input" autocomplete="new-password" placeholder="Minimum 8 characters" required>
+                        <button type="button" class="admin-btn-sm" id="pm-dm-toggle-vis-btn" aria-label="Show or hide password"><i class="fas fa-eye"></i></button>
+                        <button type="button" class="admin-btn-sm" id="pm-dm-generate-btn"><i class="fas fa-wand-magic-sparkles"></i> Generate</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="pm-dm-confirm-pw">Confirm New Password *</label>
+                    <input type="password" id="pm-dm-confirm-pw" class="form-group-input" autocomplete="new-password" placeholder="Re-enter password" required>
+                </div>
+                <button type="submit" class="auth-btn" id="pm-dm-submit-btn">
+                    <i class="fas fa-key"></i> Reset Admin Hash Password
+                </button>
+            </form>
+            <div id="pm-dm-msg" class="dev-manager-msg"></div>
+            <div id="pm-dm-admin-link-wrap" class="hidden" style="margin-top:12px;">
+                <a href="/admin" data-nav-link class="dev-manager-reset-toggle-btn" id="pm-dm-open-admin-btn">
+                    <i class="fas fa-shield-alt"></i> Open Admin Panel
+                </a>
+            </div>
+        </div>
+    `;
+
+    const toggleBtn = document.getElementById('pm-dm-toggle-vis-btn');
+    const genBtn = document.getElementById('pm-dm-generate-btn');
+    const form = document.getElementById('pm-dm-reset-form');
+    const pwInput = document.getElementById('pm-dm-new-pw');
+    const confirmInput = document.getElementById('pm-dm-confirm-pw');
+    const msgEl = document.getElementById('pm-dm-msg');
+    const submitBtn = document.getElementById('pm-dm-submit-btn');
+    const adminLinkWrap = document.getElementById('pm-dm-admin-link-wrap');
+
+    toggleBtn?.addEventListener('click', () => {
+        if (!pwInput) return;
+        const nextType = pwInput.type === 'password' ? 'text' : 'password';
+        pwInput.type = nextType;
+        if (confirmInput) confirmInput.type = nextType;
+        const icon = toggleBtn.querySelector('i');
+        if (icon) icon.className = nextType === 'text' ? 'fas fa-eye-slash' : 'fas fa-eye';
+    });
+
+    genBtn?.addEventListener('click', () => {
+        const generated = generateStrongAdminPassword();
+        if (pwInput) { pwInput.type = 'text'; pwInput.value = generated; }
+        if (confirmInput) { confirmInput.type = 'text'; confirmInput.value = generated; }
+        const icon = toggleBtn?.querySelector('i');
+        if (icon) icon.className = 'fas fa-eye-slash';
+        showNotification('Strong password generated. Save it before resetting.', 'info');
+    });
+
+    form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const newPassword = pwInput?.value || '';
+        const confirmPassword = confirmInput?.value || '';
+        if (msgEl) { msgEl.textContent = ''; msgEl.style.color = ''; }
+
+        if (newPassword.length < 8 || newPassword.length > 128) {
+            if (msgEl) { msgEl.textContent = 'Password must be between 8 and 128 characters.'; msgEl.style.color = 'var(--error-color, #d32f2f)'; }
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            if (msgEl) { msgEl.textContent = 'Passwords do not match.'; msgEl.style.color = 'var(--error-color, #d32f2f)'; }
+            return;
+        }
+
+        setButtonLoadingState(submitBtn, true);
+        const result = await api.resetAdminPasswordHash(newPassword);
+        setButtonLoadingState(submitBtn, false);
+
+        if (result.success) {
+            if (pwInput) pwInput.value = '';
+            if (confirmInput) confirmInput.value = '';
+            if (msgEl) {
+                msgEl.textContent = result.message || 'Admin password hash reset successfully.';
+                msgEl.style.color = 'var(--success-color, #2e7d32)';
+            }
+            adminLinkWrap?.classList.remove('hidden');
+            showNotification('Admin password hash reset successfully.', 'success');
+        } else if (msgEl) {
+            msgEl.textContent = result.message || 'Failed to reset admin password hash.';
+            msgEl.style.color = 'var(--error-color, #d32f2f)';
+        }
+    });
+};
+
 // -------------------
 // Map Helper Functions
 // -------------------
@@ -260,12 +388,14 @@ export const showProfileView = (viewName) => {
     const modal = document.getElementById('profile-page-modal');
     if (!modal) return;
 
-    ['dashboard', 'edit', 'addresses', 'address-edit'].forEach(view => {
+    ['dashboard', 'edit', 'addresses', 'address-edit', 'dev-manager-reset'].forEach(view => {
         const el = document.getElementById(`profile-${view}-view`);
         el?.classList.add('hidden');
     });
 
-    const viewToShow = document.getElementById(`profile-${viewName}-view`);
+    const viewToShow = viewName === 'dev-manager-reset'
+        ? ensureDevManagerResetViewEl()
+        : document.getElementById(`profile-${viewName}-view`);
     viewToShow?.classList.remove('hidden');
 
     const backBtn = document.getElementById('profile-modal-back-btn');
@@ -291,6 +421,10 @@ export const showProfileView = (viewName) => {
             title.textContent = isEditing ? 'Edit Address' : 'Add Address';
             initMap();
             break;
+        case 'dev-manager-reset':
+            title.textContent = 'Admin Hash Password Reset';
+            renderDevManagerResetView();
+            break;
     }
 };
 
@@ -304,6 +438,19 @@ export const openProfileModal = () => {
     
     updateProfileUI();
     showProfileView('dashboard');
+
+    if (isDevManagerClient()) {
+        api.adminCheckSessionStatus().then((status) => {
+            const next = Boolean(status.devManagerEligible);
+            if (next !== devManagerEligibleServer) {
+                devManagerEligibleServer = next;
+                updateProfileUI();
+            }
+        });
+    } else if (devManagerEligibleServer) {
+        devManagerEligibleServer = false;
+        updateProfileUI();
+    }
 
     modal.classList.remove('hidden');
     modal.focus();
@@ -379,6 +526,15 @@ export const updateProfileUI = () => {
                         <i class="fas fa-info-circle menu-icon"></i><span>About Us</span><i class="fas fa-chevron-right menu-chevron"></i>
                     </div>
                 </div>
+                ${isDevManagerClient() && devManagerEligibleServer ? `
+                    <div class="profile-menu-list dev-manager-menu-list">
+                        <div class="profile-menu-item dev-manager-reset-trigger" data-action="dev-manager-reset" role="button" tabindex="0">
+                            <i class="fas fa-user-shield menu-icon"></i>
+                            <span>Reset Admin Hash Password <small class="dev-manager-pill">Dev Manager</small></span>
+                            <i class="fas fa-chevron-right menu-chevron"></i>
+                        </div>
+                    </div>
+                ` : ''}
                 <div class="profile-logout-container">
                     <button id="profile-dashboard-logout-btn" class="logout-button"><i class="fas fa-sign-out-alt"></i><span>Logout</span></button>
                 </div>
@@ -411,9 +567,15 @@ export const updateProfileUI = () => {
                     <button type="submit" class="auth-btn">Save Details</button>
                 </form>
              `;
+             const profileForm = document.getElementById('user-details-form');
+             if (profileForm && !profileForm.dataset.listener) {
+                 profileForm.addEventListener('submit', handleProfileFormSubmit);
+                 profileForm.dataset.listener = 'true';
+             }
         }
 
     } else {
+        devManagerEligibleServer = false;
         loggedOutView?.classList.remove('hidden');
         loggedInView?.classList.add('hidden');
         if (userDisplay) userDisplay.textContent = 'My Profile';

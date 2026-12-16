@@ -43,20 +43,49 @@ const createPaginationControls = (category, totalItems, currentPage) => {
     const totalPages = Math.ceil(totalItems / state.PRODUCTS_PER_PAGE);
     if (totalPages <= 1) return '';
 
-    const prevDisabled = currentPage === 1 ? 'disabled' : '';
-    const nextDisabled = currentPage === totalPages ? 'disabled' : '';
+    const prevDisabled = currentPage <= 1 ? 'disabled' : '';
+    const nextDisabled = currentPage >= totalPages ? 'disabled' : '';
 
     return `
-        <div class="pagination-controls">
-            <button class="pagination-btn prev" data-category="${category}" data-page="${currentPage - 1}" ${prevDisabled}>
-                <i class="fas fa-arrow-left"></i> Previous
+        <div class="pagination-controls" aria-label="Services pagination">
+            <button type="button" class="pagination-btn prev" data-category="${category}" data-page="${currentPage - 1}" aria-label="Previous page" ${prevDisabled}>
+                <i class="fas fa-arrow-left" aria-hidden="true"></i> Previous
             </button>
             <span class="pagination-info">Page ${currentPage} of ${totalPages}</span>
-            <button class="pagination-btn next" data-category="${category}" data-page="${currentPage + 1}" ${nextDisabled}>
-                Next <i class="fas fa-arrow-right"></i>
+            <button type="button" class="pagination-btn next" data-category="${category}" data-page="${currentPage + 1}" aria-label="Next page" ${nextDisabled}>
+                Next <i class="fas fa-arrow-right" aria-hidden="true"></i>
             </button>
         </div>
     `;
+};
+
+const CATEGORY_PAGE_RENDERERS = {
+    'car-wash': () => import('./carWash.js').then(m => m.initializeCarWashPage()),
+    'car-care': () => import('./carCare.js').then(m => m.initializeCarCarePage()),
+    'ppf-ceramic-graphene': () => import('./ppfCeramicGraphene.js').then(m => m.initializePpfCeramicGraphenePage()),
+    'tyre-replacement': () => import('./tyreReplacement.js').then(m => m.initializeTyreReplacementPage()),
+    'battery-replacement': () => import('./batteryReplacement.js').then(m => m.initializeBatteryReplacementPage()),
+    'servicing': () => import('./servicing.js').then(m => m.initializeServicingPage()),
+    'denting-painting': () => import('./dentingPainting.js').then(m => m.initializeDentingPaintingPage()),
+};
+
+export const handleServicePaginationClick = async (paginationBtn) => {
+    if (!paginationBtn || paginationBtn.disabled) return;
+    const category = paginationBtn.dataset.category;
+    const targetPage = parseInt(paginationBtn.dataset.page, 10);
+    const renderer = CATEGORY_PAGE_RENDERERS[category];
+    if (!renderer || !Number.isFinite(targetPage) || targetPage < 1) return;
+
+    state.setPageForCategory(category, targetPage);
+    await renderer();
+
+    const containerEl = document.getElementById(`${category}-content`);
+    const gridEl = containerEl?.querySelector('.service-packages-grid, #tyre-services-grid') || containerEl;
+    if (gridEl) {
+        const navOffset = 96;
+        const targetTop = Math.max(0, gridEl.getBoundingClientRect().top + window.scrollY - navOffset);
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }
 };
 
 export const renderPaginatedServiceList = (pageId, listSelector, services, cardCreator, category, emptyMessage) => {
@@ -65,8 +94,14 @@ export const renderPaginatedServiceList = (pageId, listSelector, services, cardC
 
     const listContainer = pageContainer.querySelector(listSelector);
     if (!listContainer) return;
-    
-    const currentPage = state.pagination[category] || 1;
+
+    const totalPages = Math.max(1, Math.ceil(services.length / state.PRODUCTS_PER_PAGE));
+    const requestedPage = parseInt(state.pagination[category], 10) || 1;
+    const currentPage = Math.min(Math.max(1, requestedPage), totalPages);
+    if (currentPage !== state.pagination[category]) {
+        state.setPageForCategory(category, currentPage);
+    }
+
     const startIndex = (currentPage - 1) * state.PRODUCTS_PER_PAGE;
     const endIndex = startIndex + state.PRODUCTS_PER_PAGE;
     const paginatedServices = services.slice(startIndex, endIndex);

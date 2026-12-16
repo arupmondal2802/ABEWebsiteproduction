@@ -5,7 +5,8 @@ import * as state from '../state.js';
 import { showNotification, updateCartCountBadge, calculateServicePrice, updatePageMetadata, calculateCartTotals } from '../lib/utils.js';
 import { validateCoupon, getEligibleCoupons } from '../lib/coupons.js';
 import { getResolvedHubIdSync } from '../lib/hubs.js';
-import { ADDON_PRODUCTS, getAddonProductsForHub, getUnaccompaniedAddons, describeUnaccompaniedAddons, loadServicesForCartLines } from '../lib/addonProducts.js';
+import { getUnaccompaniedAddons, describeUnaccompaniedAddons, loadServicesForCartLines, ADDON_PRODUCTS, getAddonProductsForHub } from '../lib/addonProducts.js';
+import { validateServicingMinOrder, SERVICING_MIN_ORDER_THRESHOLD } from '../lib/cartRules.js';
 import { createProductCard } from '../components/productCard.js';
 import { navigate } from '../router.js';
 import * as api from '../api.js';
@@ -14,12 +15,13 @@ import * as analytics from '../analytics.js';
 const PRODUCTS_SEGMENT = 'our products';
 const RELATED_PRODUCTS_LIMIT = 4;
 
-// A cart item doesn't carry its own segment — cross-reference state.services (boost add-ons
-// have no matching service row and resolve to null, which is correct: they aren't a service or
-// a product in their own right, they're an accessory to whatever service is already in the cart).
+// A cart item may carry a segment snapshot (on newly added lines); prefer live state.services
+// and fall back to the snapshot so classification works even before services load.
 const getCartItemSegment = (item) => {
     if (item.isAddon) return null;
-    return state.services.find(s => s.id === item.id)?.segment?.trim().toLowerCase() || null;
+    return state.services.find(s => s.id === item.id)?.segment?.trim().toLowerCase()
+        || item.segment?.trim().toLowerCase()
+        || null;
 };
 
 // 'services' | 'products' | 'mixed' | null (nothing resolvable — e.g. cart has only stray addons).
@@ -303,7 +305,23 @@ const updateOrderSummary = () => {
                 <a href="/services/car-care" data-nav-link>Browse Car Care</a>
             </div>
         </div>` : '';
-    const checkoutBlocked = state.cart.length === 0 || unaccompaniedAddons.length > 0;
+
+    // Services other than Washing & Detailing and Detailing & Paint Correction require a cart total strictly above ₹1,499.
+    const servicingOrderCheck = validateServicingMinOrder(state.cart, finalTotal, state.services);
+    const servicingNoticeHtml = !servicingOrderCheck.valid ? `
+        <div class="cart-addon-notice" id="cart-servicing-notice">
+            <strong><i class="fas fa-exclamation-circle"></i> Minimum order above ₹${SERVICING_MIN_ORDER_THRESHOLD.toLocaleString('en-IN')} required</strong>
+            <p>${servicingOrderCheck.message}</p>
+            <div class="cart-addon-notice-links">
+                <a href="/services" data-nav-link>Browse Services</a>
+                <a href="/services/servicing" data-nav-link>Servicing &amp; Repair</a>
+            </div>
+        </div>` : '';
+
+    const checkoutBlocked = state.cart.length === 0 || unaccompaniedAddons.length > 0 || !servicingOrderCheck.valid;
+    const noticeDescribedBy = [addonNoticeHtml ? 'cart-addon-notice' : '', servicingNoticeHtml ? 'cart-servicing-notice' : '']
+        .filter(Boolean)
+        .join(' ');
 
     summaryContainer.innerHTML = `
         <h3>Order Summary</h3>
@@ -320,7 +338,8 @@ const updateOrderSummary = () => {
             <span>₹${finalTotal.toFixed(2)}</span>
         </div>
         ${addonNoticeHtml}
-        <button id="checkout-btn" class="checkout-btn" ${checkoutBlocked ? 'disabled' : ''} ${addonNoticeHtml ? 'aria-describedby="cart-addon-notice"' : ''}>Proceed to Checkout</button>
+        ${servicingNoticeHtml}
+        <button id="checkout-btn" class="checkout-btn" ${checkoutBlocked ? 'disabled' : ''} ${noticeDescribedBy ? `aria-describedby="${noticeDescribedBy}"` : ''}>Proceed to Checkout</button>
         ${tyreMessage}
     `;
 
@@ -635,9 +654,21 @@ function attachCartListeners() {
 
     document.getElementById('order-summary-container')?.addEventListener('click', async e => {
         if (e.target.closest('#checkout-btn')) {
-            const { tyreQuantity } = calculateCartTotals();
+            const { total, tyreQuantity } = calculateCartTotals();
             if (tyreQuantity > 0 && tyreQuantity < 2) {
                 showNotification('A minimum of 2 tyres is required for delivery.', 'error');
+                return;
+            }
+
+            let couponDiscount = 0;
+            if (state.appliedCoupon) {
+                const res = validateCoupon(state.appliedCoupon.code, total, getResolvedHubIdSync(), getCartScope());
+                if (res.valid) couponDiscount = res.discount;
+            }
+            const payableTotal = Math.max(0, total - couponDiscount);
+            const servicingCheck = validateServicingMinOrder(state.cart, payableTotal, state.services);
+            if (!servicingCheck.valid) {
+                showNotification(servicingCheck.message, 'error', 5000);
                 return;
             }
 

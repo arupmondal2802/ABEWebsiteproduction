@@ -27,6 +27,13 @@ export const renderBatteryReplacementPageToString = (data) => {
     return `
         ${renderBreadcrumbsHtml(BATTERY_BREADCRUMBS)}
         <h1>Doorstep Car Battery Replacement &amp; Jumpstart in Krishnanagar &amp; Nadia</h1>
+        <div class="service-category-notice" role="note">
+            <i class="fas fa-car-battery" aria-hidden="true"></i>
+            <div>
+                <strong>Minimum Cart Order Above ₹1,499</strong>
+                <p>Orders for battery services require a cart total above ₹1,499 to check out (only Washing &amp; Detailing and Detailing &amp; Paint Correction have no minimum order limit).</p>
+            </div>
+        </div>
         <div class="service-packages-grid">
             ${servicesHtml}
         </div>
@@ -47,6 +54,13 @@ export const initializeBatteryReplacementPage = async () => {
     pageContainer.innerHTML = `
         ${renderBreadcrumbsHtml(BATTERY_BREADCRUMBS)}
         <h1>Doorstep Car Battery Replacement &amp; Jumpstart in Krishnanagar &amp; Nadia</h1>
+        <div class="service-category-notice" role="note">
+            <i class="fas fa-car-battery" aria-hidden="true"></i>
+            <div>
+                <strong>Minimum Cart Order Above ₹1,499</strong>
+                <p>Orders for battery services require a cart total above ₹1,499 to check out (only Washing &amp; Detailing and Detailing &amp; Paint Correction have no minimum order limit).</p>
+            </div>
+        </div>
         <div class="service-packages-grid">
             ${Array(6).fill(createSkeletonCardHTML()).join('')}
         </div>

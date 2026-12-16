@@ -5,7 +5,7 @@ import { ADDON_PRODUCTS } from '../lib/addonProducts.js';
 import * as api from '../api.js';
 import { renderServicesSection, loadServicesData, bindServicesListeners, setAdminStorageMode } from './adminServices.js';
 import { renderHomepageContentSection, loadHomepageContentData, bindHomepageContentListeners } from './adminHomepageContent.js';
-import { renderCarDatabaseSection, loadCarDatabaseData, bindCarDatabaseListeners } from './adminCarDatabase.js';
+import { renderCarDatabaseSection, loadCarDatabaseData, bindCarDatabaseListeners, setCarDbStorageMode } from './adminCarDatabase.js';
 import { renderProductCategoriesSection, loadProductCategoriesData, bindProductCategoriesListeners } from './adminProductCategories.js';
 import { renderLeadsSection, loadLeadsData, bindLeadsListeners } from './adminLeads.js';
 import { renderOrdersSection, loadOrdersData, bindOrdersListeners } from './adminOrders.js';
@@ -26,6 +26,14 @@ let editingAddonId = null;
 let editingTimeSlots = [...DEFAULT_TIME_SLOTS];
 let hubMap = null;
 let hubMarker = null;
+let isDevManagerEligible = false;
+
+const generateStrongPassword = () => {
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => charset[b % charset.length]).join('');
+};
 
 // Admin auth now lives entirely server-side (a real session cookie the Worker verifies on every
 // write) — there is no more client-stored password hash or forgeable "logged in" flag to check.
@@ -782,6 +790,125 @@ const loadAdminData = async () => {
 
 const sectionStyle = (id) => activeSection === id ? '' : 'display:none';
 
+const renderDevManagerHashResetBox = ({ expanded = false, mode = 'login' } = {}) => {
+    if (!isDevManagerEligible) return '';
+    return `
+    <div class="admin-card dev-manager-reset-card" id="dev-manager-reset-card" data-mode="${mode}">
+        <div class="dev-manager-header">
+            <span class="dev-manager-badge"><i class="fas fa-user-shield"></i> Development Manager &middot; Arup Mondal (9635590551)</span>
+        </div>
+        <h3>Admin Hash Password Reset</h3>
+        <p class="dev-manager-desc">
+            ${mode === 'login'
+                ? 'Exclusive access: reset the server admin password hash directly without the previous password and enter the Admin Panel.'
+                : 'Exclusive access: reset the server admin password hash directly without entering the current password.'}
+        </p>
+        ${expanded ? '' : `
+            <button type="button" class="dev-manager-reset-toggle-btn" id="dm-open-reset-btn">
+                <i class="fas fa-rotate-right"></i> Reset Admin Hash Password
+            </button>
+        `}
+        <div id="dm-reset-form-wrap" class="${expanded ? '' : 'hidden'}">
+            <div class="form-group">
+                <label for="dm-reset-pw">New Admin Password *</label>
+                <div class="dev-manager-pw-row">
+                    <input type="password" id="dm-reset-pw" class="form-group-input" autocomplete="new-password" placeholder="Minimum 8 characters">
+                    <button type="button" class="admin-btn-sm" id="dm-toggle-pw-vis-btn" aria-label="Show or hide password"><i class="fas fa-eye"></i></button>
+                    <button type="button" class="admin-btn-sm" id="dm-generate-pw-btn"><i class="fas fa-wand-magic-sparkles"></i> Generate</button>
+                </div>
+            </div>
+            <div class="form-group" style="margin-top:12px">
+                <label for="dm-reset-confirm">Confirm New Password *</label>
+                <input type="password" id="dm-reset-confirm" class="form-group-input" autocomplete="new-password" placeholder="Re-enter new password">
+            </div>
+            <div class="dev-manager-actions">
+                <button type="button" class="auth-btn" id="dm-reset-submit-btn">
+                    <i class="fas fa-key"></i> Reset Admin Password Hash
+                </button>
+            </div>
+            <div id="dm-reset-msg" class="dev-manager-msg"></div>
+        </div>
+    </div>`;
+};
+
+const handleDevManagerHashReset = async ({ autoEnterAdmin = false } = {}) => {
+    const pwInput = document.getElementById('dm-reset-pw');
+    const confirmInput = document.getElementById('dm-reset-confirm');
+    const msgEl = document.getElementById('dm-reset-msg');
+    const btn = document.getElementById('dm-reset-submit-btn');
+    const newPassword = pwInput?.value || '';
+    const confirmPassword = confirmInput?.value || '';
+
+    if (msgEl) { msgEl.textContent = ''; msgEl.style.color = ''; }
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+        if (msgEl) { msgEl.textContent = 'New password must be between 8 and 128 characters.'; msgEl.style.color = 'var(--error-color, #d32f2f)'; }
+        return;
+    }
+    if (newPassword !== confirmPassword) {
+        if (msgEl) { msgEl.textContent = 'Passwords do not match.'; msgEl.style.color = 'var(--error-color, #d32f2f)'; }
+        return;
+    }
+
+    setButtonLoadingState(btn, true);
+    const result = await api.resetAdminPasswordHash(newPassword);
+    setButtonLoadingState(btn, false);
+
+    if (result.success) {
+        if (result.storage) { setAdminStorageMode(result.storage); setCarDbStorageMode(result.storage); }
+        if (pwInput) pwInput.value = '';
+        if (confirmInput) confirmInput.value = '';
+        if (msgEl) {
+            msgEl.textContent = result.message || 'Admin password hash reset successfully.';
+            msgEl.style.color = 'var(--success-color, #2e7d32)';
+        }
+        showNotification('Admin password hash reset successfully.', 'success');
+        if (autoEnterAdmin) {
+            renderAdminPage();
+        }
+    } else if (msgEl) {
+        msgEl.textContent = result.message || 'Failed to reset admin password hash.';
+        msgEl.style.color = 'var(--error-color, #d32f2f)';
+    }
+};
+
+const handleDevManagerHelperClicks = (e) => {
+    const openBtn = e.target.closest('#dm-open-reset-btn');
+    if (openBtn) {
+        const wrap = document.getElementById('dm-reset-form-wrap');
+        if (wrap) wrap.classList.remove('hidden');
+        openBtn.classList.add('hidden');
+        document.getElementById('dm-reset-pw')?.focus();
+        return true;
+    }
+    const visBtn = e.target.closest('#dm-toggle-pw-vis-btn');
+    if (visBtn) {
+        const pwInput = document.getElementById('dm-reset-pw');
+        const confirmInput = document.getElementById('dm-reset-confirm');
+        if (pwInput) {
+            const nextType = pwInput.type === 'password' ? 'text' : 'password';
+            pwInput.type = nextType;
+            if (confirmInput) confirmInput.type = nextType;
+            const icon = visBtn.querySelector('i');
+            if (icon) icon.className = nextType === 'text' ? 'fas fa-eye-slash' : 'fas fa-eye';
+        }
+        return true;
+    }
+    const genBtn = e.target.closest('#dm-generate-pw-btn');
+    if (genBtn) {
+        const pwInput = document.getElementById('dm-reset-pw');
+        const confirmInput = document.getElementById('dm-reset-confirm');
+        const generated = generateStrongPassword();
+        if (pwInput) { pwInput.type = 'text'; pwInput.value = generated; }
+        if (confirmInput) { confirmInput.type = 'text'; confirmInput.value = generated; }
+        const visIcon = document.querySelector('#dm-toggle-pw-vis-btn i');
+        if (visIcon) visIcon.className = 'fas fa-eye-slash';
+        showNotification('Strong password generated. Save it before resetting.', 'info');
+        return true;
+    }
+    return false;
+};
+
 const renderChangePasswordForm = () => `
     <div class="admin-card" style="max-width:480px">
         <h3>Change Admin Password</h3>
@@ -804,7 +931,8 @@ const renderChangePasswordForm = () => `
             </button>
         </div>
         <div id="change-password-msg" style="margin-top:10px;font-size:14px"></div>
-    </div>`;
+    </div>
+    ${renderDevManagerHashResetBox({ expanded: true, mode: 'dashboard' })}`;
 
 const handleChangePassword = async () => {
     const currentInput = document.getElementById('cp-current');
@@ -951,9 +1079,11 @@ const renderDashboard = (container) => {
     bindLeadsListeners(container);
     bindTrafficListeners(container);
 
-    // Account: Change Password
+    // Account: Change Password & Exclusive Dev Manager Hash Reset
     container.addEventListener('click', (e) => {
         if (e.target.closest('#change-password-btn')) handleChangePassword();
+        if (handleDevManagerHelperClicks(e)) return;
+        if (e.target.closest('#dm-reset-submit-btn')) handleDevManagerHashReset({ autoEnterAdmin: false });
     });
 
     // Sidebar navigation (desktop nav buttons + mobile <select> fallback)
@@ -1172,7 +1302,7 @@ const renderSetupView = (container) => {
         const result = await api.setupAdminPassword(pw);
         setButtonLoadingState(btn, false);
         if (result.success) {
-            if (result.storage) setAdminStorageMode(result.storage);
+            if (result.storage) { setAdminStorageMode(result.storage); setCarDbStorageMode(result.storage); }
             renderAdminPage();
         } else {
             msg.textContent = result.message || 'Failed to save admin password.';
@@ -1187,15 +1317,18 @@ const renderSetupView = (container) => {
 const renderLoginView = (container) => {
     container.innerHTML = `
         <div class="admin-auth-wrap">
-            <div class="admin-auth-card">
-                <div class="admin-auth-icon"><i class="fas fa-lock"></i></div>
-                <h2>Admin Login</h2>
-                <div class="form-group" style="margin-top:20px">
-                    <label>Password</label>
-                    <input type="password" id="login-pw" class="form-group-input" placeholder="Enter admin password">
+            <div class="admin-auth-stack">
+                <div class="admin-auth-card">
+                    <div class="admin-auth-icon"><i class="fas fa-lock"></i></div>
+                    <h2>Admin Login</h2>
+                    <div class="form-group" style="margin-top:20px">
+                        <label>Password</label>
+                        <input type="password" id="login-pw" class="form-group-input" placeholder="Enter admin password">
+                    </div>
+                    <button class="auth-btn" id="login-btn">Login</button>
+                    <div id="login-msg" style="margin-top:12px;font-size:14px;text-align:center"></div>
                 </div>
-                <button class="auth-btn" id="login-btn">Login</button>
-                <div id="login-msg" style="margin-top:12px;font-size:14px;text-align:center"></div>
+                ${renderDevManagerHashResetBox({ expanded: false, mode: 'login' })}
             </div>
         </div>`;
 
@@ -1208,7 +1341,7 @@ const renderLoginView = (container) => {
         const result = await api.adminLogin(pw);
         setButtonLoadingState(btn, false);
         if (result.success) {
-            if (result.storage) setAdminStorageMode(result.storage);
+            if (result.storage) { setAdminStorageMode(result.storage); setCarDbStorageMode(result.storage); }
             renderAdminPage();
         } else {
             msg.textContent = result.message || 'Incorrect password.';
@@ -1218,6 +1351,19 @@ const renderLoginView = (container) => {
 
     document.getElementById('login-btn')?.addEventListener('click', doLogin);
     document.getElementById('login-pw')?.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+    const resetCard = document.getElementById('dev-manager-reset-card');
+    if (resetCard) {
+        resetCard.addEventListener('click', (e) => {
+            if (handleDevManagerHelperClicks(e)) return;
+            if (e.target.closest('#dm-reset-submit-btn')) {
+                handleDevManagerHashReset({ autoEnterAdmin: true });
+            }
+        });
+        document.getElementById('dm-reset-confirm')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') handleDevManagerHashReset({ autoEnterAdmin: true });
+        });
+    }
 };
 
 // ── Main Entry ────────────────────────────────────────────────────────────────
@@ -1229,7 +1375,9 @@ export const renderAdminPage = async () => {
 
     // Ask the server for current session status + configured DB storage backend.
     const status = await api.adminCheckSessionStatus();
+    isDevManagerEligible = Boolean(status.devManagerEligible);
     setAdminStorageMode(status.storage || 'unknown');
+    setCarDbStorageMode(status.storage || 'unknown');
 
     if (status.authenticated) {
         renderDashboard(container);

@@ -6,8 +6,16 @@ import { updateCarSelectorDisplay } from './carSelectorModal.js';
 import { promptAddCarToGarage } from './garagePromptModal.js';
 import { isVariantInUserGarage, addCarToGarageAndSave } from '../../pages/myCars.js';
 import { setButtonLoadingState } from '../../dom-helpers.js';
-import { showNotification, escapeHtml } from '../../lib/utils.js';
+import { showNotification, escapeHtml, calculateServicePrice } from '../../lib/utils.js';
 import { handleNavigation } from '../../router.js';
+import * as analytics from '../../analytics.js';
+
+const getSelectedServicePriceDisplay = (service, selectedVariant) => {
+    if (!service || !selectedVariant) return '';
+    const { price } = calculateServicePrice(service, { selectedVariant });
+    const rounded = Math.round(Number(price) || 0);
+    return rounded > 0 ? `₹${rounded}` : '';
+};
 
 let targetService = null;
 let pendingLead = null;
@@ -215,22 +223,67 @@ const handleDetailsSubmit = async (e) => {
     if (errorEl) errorEl.classList.add('hidden');
     setButtonLoadingState(sendBtn, true);
 
+    const selectedVariant = resolveSelectedVariantObject(brand, model, variant);
+    const serviceTitle = targetService?.title || targetService?.segment || 'Service Price Enquiry';
+    const carDisplay = `${brand} ${model} (${variant})`;
+    const priceDisplay = getSelectedServicePriceDisplay(targetService, selectedVariant);
+    const fingerprint = `${mobile}|${name}|${address}|${carDisplay}|${serviceTitle}|${priceDisplay}`;
+
+    const prevStep1 = pendingLead;
+    let step1Promise = prevStep1?.step1Promise || null;
+    if (!prevStep1 || prevStep1.fingerprint !== fingerprint) {
+        analytics.trackLead({
+            service: serviceTitle,
+            car: carDisplay,
+            price: priceDisplay,
+            source: 'Website',
+            status: 'Unverified',
+            method: 'get_prices',
+        });
+        const reuseEnquiryId = prevStep1?.mobile === mobile ? (prevStep1.enquiryId || null) : null;
+        step1Promise = api.saveEnquiry({
+            enquiryId: reuseEnquiryId,
+            name,
+            mobile,
+            car: carDisplay,
+            address,
+            service: serviceTitle,
+            price: priceDisplay,
+            status: 'Unverified',
+            source: 'Website',
+        }, { silent: true, returnDetails: true, suppressErrorToast: true })
+            .then((res) => {
+                if (pendingLead && pendingLead.fingerprint === fingerprint && res?.data?.enquiry?.id) {
+                    pendingLead.enquiryId = res.data.enquiry.id;
+                    pendingLead.crmSynced = Boolean(res.data.crmSynced);
+                }
+                return res;
+            })
+            .catch(() => ({ success: false, data: null }));
+    }
+
+    pendingLead = {
+        name,
+        address,
+        brand,
+        model,
+        variant,
+        mobile,
+        carDisplay,
+        selectedVariant,
+        serviceTitle,
+        priceDisplay,
+        fingerprint,
+        step1Promise,
+        enquiryId: prevStep1?.mobile === mobile ? (prevStep1.enquiryId || null) : null,
+        crmSynced: prevStep1?.fingerprint === fingerprint ? Boolean(prevStep1.crmSynced) : false,
+    };
+
     try {
         await initializeOtpService();
         if (typeof window.sendOtp !== 'function') {
             throw new Error('OTP service is currently unavailable. Please try again.');
         }
-
-        pendingLead = {
-            name,
-            address,
-            brand,
-            model,
-            variant,
-            mobile,
-            selectedVariant: resolveSelectedVariantObject(brand, model, variant),
-            serviceTitle: targetService?.title || targetService?.segment || 'Service Price Enquiry',
-        };
 
         await new Promise((resolve, reject) => {
             window.sendOtp(`91${mobile}`, (data) => resolve(data), (err) => reject(err));
@@ -292,7 +345,7 @@ const handleVerifyOtpClick = async () => {
             throw new Error('OTP verification did not return a valid token.');
         }
 
-        const verifiedMobile = await api.verifyOtpWithServer(accessToken);
+        const verifiedMobile = await api.verifyOtpWithServer(accessToken, pendingLead.mobile);
         if (!verifiedMobile) {
             throw new Error('Could not verify your OTP with the server. Please try again.');
         }
@@ -354,16 +407,40 @@ const handleVerifyOtpClick = async () => {
 
         state.setLoggedIn(true, userData);
 
-        // Persist baseline customer record to DB users table & Admin Leads
+        // Persist baseline customer record to DB users table & upgrade Admin Lead to Verified
         await api.saveCurrentUserProfile();
-        const carDisplay = `${pendingLead.brand} ${pendingLead.model} (${pendingLead.variant})`;
+        let step1Result = null;
+        if (pendingLead.step1Promise) {
+            step1Result = await pendingLead.step1Promise.catch(() => null);
+        }
+        const sameMobileAsStep1 = pendingLead.mobile === verifiedMobile;
+        const step1EnquiryId = sameMobileAsStep1
+            ? (step1Result?.data?.enquiry?.id || pendingLead.enquiryId || null)
+            : null;
+        const step1CrmSynced = sameMobileAsStep1 && Boolean(step1Result?.data?.crmSynced || pendingLead.crmSynced);
+
+        const carDisplay = pendingLead.carDisplay || `${pendingLead.brand} ${pendingLead.model} (${pendingLead.variant})`;
+        const priceSuffix = pendingLead.priceDisplay ? ` (${pendingLead.serviceTitle}: ${pendingLead.priceDisplay})` : '';
+
         await api.saveEnquiry({
+            enquiryId: step1EnquiryId,
+            skipCrmForward: step1CrmSynced,
             name: pendingLead.name,
             mobile: verifiedMobile,
             car: carDisplay,
             address: pendingLead.address,
             service: pendingLead.serviceTitle,
+            price: pendingLead.priceDisplay || '',
+            status: 'Verified',
+            source: 'Website',
         }, { silent: true });
+
+        analytics.trackLeadVerified({
+            service: pendingLead.serviceTitle,
+            car: carDisplay,
+            price: pendingLead.priceDisplay || '',
+            method: 'otp',
+        });
 
         updateProfileUI();
         const unlockedModel = pendingLead.model;
@@ -372,7 +449,7 @@ const handleVerifyOtpClick = async () => {
         const alreadySaved = isVariantInUserGarage(carCandidate.selectedVariant);
         if (alreadySaved) {
             await addCarToGarageAndSave(carCandidate, { makeCurrent: true });
-            showNotification(`Prices unlocked for your ${unlockedModel}!`, 'success', 4000);
+            showNotification(`Prices unlocked for your ${unlockedModel}!${priceSuffix}`, 'success', 4500);
         } else {
             const shouldSaveToGarage = await promptAddCarToGarage({
                 carData: carCandidate,
@@ -380,10 +457,10 @@ const handleVerifyOtpClick = async () => {
             });
             if (shouldSaveToGarage) {
                 await addCarToGarageAndSave(carCandidate, { makeCurrent: true });
-                showNotification(`${carCandidate.carBrandModel} added to your garage & profile!`, 'success', 4000);
+                showNotification(`${carCandidate.carBrandModel} added to your garage!${priceSuffix}`, 'success', 4500);
             } else {
                 state.setSessionPriceCar(carCandidate);
-                showNotification(`Showing prices for ${unlockedModel} (not added to garage).`, 'info', 4000);
+                showNotification(`Showing prices for ${unlockedModel}${priceSuffix} (not added to garage).`, 'info', 4500);
             }
         }
 
@@ -518,7 +595,17 @@ export const openGetPricesModal = async (service = null) => {
             : 'Verify your mobile number to view car-specific prices';
     }
 
+    const nameInput = document.getElementById('gp-name');
+    const mobileInput = document.getElementById('gp-mobile');
     const addressInput = document.getElementById('gp-address');
+    if (state.isLoggedIn && state.userDetails) {
+        const fullName = `${state.userDetails.firstName || ''} ${state.userDetails.lastName || ''}`.trim();
+        if (nameInput && !nameInput.value.trim() && fullName) nameInput.value = fullName;
+        const digits = String(state.userDetails.mobile || '').replace(/\D/g, '').slice(-10);
+        if (mobileInput && !mobileInput.value.trim() && digits.length === 10) mobileInput.value = digits;
+        const primaryAddr = state.userDetails.addresses?.[0]?.street || '';
+        if (addressInput && !addressInput.value.trim() && primaryAddr) addressInput.value = primaryAddr;
+    }
     if (addressInput && !addressInput.value.trim() && state.guestPincode) {
         addressInput.value = `Pincode ${state.guestPincode}`;
     }

@@ -27,10 +27,36 @@ export const requireAdminSession = async (request, env) => {
   return { payload };
 };
 
-export const requireCustomerSession = async (request, env) => {
+export const DEV_MANAGER_MOBILE = '9635590551';
+
+export const getVerifiedCustomerSession = async (request, env) => {
   const cookies = parseCookies(request);
   const payload = await verifySession(cookies[CUSTOMER_COOKIE], env.SESSION_SECRET);
-  if (!payload || payload.role !== 'customer' || !payload.mobile) return { error: jsonError('Login required.') };
+  if (!payload || payload.role !== 'customer' || !payload.mobile) return null;
+  return payload;
+};
+
+export const isDevManagerCustomerPayload = (payload) =>
+  Boolean(payload && payload.role === 'customer' && normalizeMobile(payload.mobile) === DEV_MANAGER_MOBILE);
+
+export const verifySameOriginWorkerRequest = (request) => {
+  const origin = request.headers.get('Origin');
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const expectedHost = (request.headers.get('X-Forwarded-Host') || request.headers.get('Host') || '').split(',')[0].trim().toLowerCase();
+      if (expectedHost && originHost === expectedHost) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  return request.headers.get('X-Requested-With') === 'XMLHttpRequest';
+};
+
+export const requireCustomerSession = async (request, env) => {
+  const payload = await getVerifiedCustomerSession(request, env);
+  if (!payload) return { error: jsonError('Login required.') };
   return { payload };
 };
 
@@ -109,7 +135,7 @@ export const normalizeMobile = (mobile) => String(mobile || '').replace(/\D/g, '
 // is JS-rendered and wouldn't yield the exact spec via search/fetch, so this is being verified
 // against a real response (see the console.error logging below) rather than trusted blindly.
 export const verifyMsg91AccessToken = async (accessToken, env) => {
-  const authKey = String(env.MSG91_AUTH_KEY || '').trim();
+  const authKey = String(env.MSG91_AUTH_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
   const token = String(accessToken || '').trim();
   if (!authKey) {
     console.error('[verifyMsg91AccessToken] MSG91_AUTH_KEY is not set.');
@@ -129,7 +155,7 @@ export const verifyMsg91AccessToken = async (accessToken, env) => {
         'Accept': 'application/json',
         'authkey': authKey,
       },
-      body: JSON.stringify({ authkey: authKey, 'access-token': token }),
+      body: JSON.stringify({ 'access-token': token }),
     });
     rawBody = await response.text();
     console.error(`[verifyMsg91AccessToken] HTTP ${response.status}, body: ${rawBody}`);
@@ -149,6 +175,13 @@ export const verifyMsg91AccessToken = async (accessToken, env) => {
   const isSuccess = response.ok && (data?.type === 'success' || data?.status === 'success');
   if (!isSuccess) {
     const providerMsg = typeof data?.message === 'string' ? data.message : '';
+    if (providerMsg === 'AuthenticationFailure') {
+      return {
+        mobile: null,
+        status: 401,
+        reason: 'MSG91 rejected MSG91_AUTH_KEY (AuthenticationFailure). Check that MSG91_AUTH_KEY is your MSG91 Authkey (not widget tokenAuth) and disable IP Security on it for serverless workers.',
+      };
+    }
     const detail = providerMsg ? ` (${providerMsg})` : '';
     return { mobile: null, status: 401, reason: `OTP verification failed${detail}.` };
   }

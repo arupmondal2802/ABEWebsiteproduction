@@ -24,7 +24,7 @@ const getFilteredLeads = () => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return leadsCache;
     return leadsCache.filter((lead) =>
-        [lead.name, lead.mobile, lead.car, lead.address, lead.service]
+        [lead.name, lead.mobile, lead.car, lead.address, lead.service, lead.price, lead.status]
             .filter(Boolean)
             .some((field) => String(field).toLowerCase().includes(q))
     );
@@ -47,7 +47,7 @@ const renderLeadsTable = () => {
     if (countEl) countEl.textContent = countLabel;
 
     if (leadsCache.length === 0) {
-        return '<p class="admin-empty">No customer leads yet. Verified "Get Prices" requests and enquiries will appear here.</p>';
+        return '<p class="admin-empty">No customer leads yet. "Get Prices" submissions and general enquiries will appear here.</p>';
     }
     if (filtered.length === 0) {
         return '<p class="admin-empty">No leads match your search.</p>';
@@ -64,12 +64,18 @@ const renderLeadsTable = () => {
                         <th>Car Model</th>
                         <th>Address / Area</th>
                         <th>Service</th>
+                        <th>Selected Price</th>
+                        <th>Status</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${filtered.map((lead) => {
                         const digits = String(lead.mobile || '').replace(/\D/g, '').slice(-10);
                         const formattedMobile = digits ? `+91 ${digits}` : escapeHtml(lead.mobile || '—');
+                        const isUnverified = String(lead.status || '').toLowerCase() === 'unverified';
+                        const statusLabel = isUnverified ? 'Unverified' : 'Verified';
+                        const statusClass = isUnverified ? 'inactive' : 'active';
+                        const priceText = lead.price ? escapeHtml(String(lead.price)) : '—';
                         return `
                         <tr>
                             <td class="admin-lead-date">${escapeHtml(formatLeadDate(lead.createdAt))}</td>
@@ -92,6 +98,8 @@ const renderLeadsTable = () => {
                             <td>${escapeHtml(lead.car || '—')}</td>
                             <td>${escapeHtml(lead.address || '—')}</td>
                             <td>${escapeHtml(lead.service || 'General')}</td>
+                            <td><strong>${priceText}</strong></td>
+                            <td><span class="status-badge ${statusClass}">${statusLabel}</span></td>
                         </tr>`;
                     }).join('')}
                 </tbody>
@@ -104,7 +112,7 @@ export const renderLeadsSection = () => `
         <div class="admin-leads-header">
             <div>
                 <h3 style="margin-bottom:4px">Customer Leads &amp; Enquiries</h3>
-                <p style="color:var(--text-secondary);font-size:14px;margin:0">Visitors who unlocked service prices via OTP verification and general enquiries.</p>
+                <p style="color:var(--text-secondary);font-size:14px;margin:0">Includes unverified Step 1 Get Prices leads, OTP-verified leads, and general enquiries.</p>
             </div>
             <button type="button" class="admin-btn-sm" id="refresh-leads-btn">
                 <i class="fas fa-rotate-right"></i> Refresh
@@ -113,7 +121,7 @@ export const renderLeadsSection = () => `
         <div class="admin-leads-toolbar">
             <div class="admin-leads-search">
                 <i class="fas fa-search" aria-hidden="true"></i>
-                <input type="search" id="leads-search-input" class="form-group-input" placeholder="Search by name, mobile, car, area, or service..." value="${escapeHtml(searchQuery)}">
+                <input type="search" id="leads-search-input" class="form-group-input" placeholder="Search by name, mobile, car, area, service, price, or status..." value="${escapeHtml(searchQuery)}">
             </div>
             <span id="admin-leads-count" class="admin-leads-count">0 leads</span>
         </div>

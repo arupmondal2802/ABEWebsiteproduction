@@ -2,6 +2,7 @@ import * as state from '../state.js';
 import *as api from '../api.js';
 import { showNotification } from '../lib/utils.js';
 import { setButtonLoadingState } from '../dom-helpers.js';
+import * as analytics from '../analytics.js';
 
 const modal = document.getElementById('enquiry-modal');
 const form = document.getElementById('enquiry-form');
@@ -49,9 +50,16 @@ const handleSubmit = async (e) => {
     setButtonLoadingState(button, true);
 
     // Call the new API function
-    const success = await api.saveEnquiry(enquiryData);
+    const success = await api.saveEnquiry({ ...enquiryData, source: 'Website' });
 
     if (success) {
+        analytics.trackLead({
+            service: enquiryData.service || 'Quick Enquiry',
+            car: enquiryData.car || '',
+            source: 'Website',
+            status: 'Verified',
+            method: 'quick_enquiry',
+        });
         showNotification('Enquiry submitted successfully! We will get back to you shortly.', 'success');
         
         // Explicitly clear form fields instead of using reset() which might restore pre-filled values.

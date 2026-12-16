@@ -7,6 +7,9 @@ import {
   issueAdminSessionToken,
   clearAdminSessionCookie,
   requireAdminSession,
+  getVerifiedCustomerSession,
+  isDevManagerCustomerPayload,
+  verifySameOriginWorkerRequest,
 } from '../auth.js';
 
 const json = (data, status = 200, extraHeaders = {}) =>
@@ -14,13 +17,28 @@ const json = (data, status = 200, extraHeaders = {}) =>
 
 export async function handleAdminAuthRoute(request, env, url) {
   const path = url.pathname.replace(/^\/api\/admin\/?/, '');
+  const customerPayload = await getVerifiedCustomerSession(request, env);
+  const devManagerEligible = isDevManagerCustomerPayload(customerPayload);
 
   // Lets the admin panel check "am I currently logged in" on page load — the real session lives
   // in an httpOnly cookie the page's own JS can't read, so this is the only reliable way to know.
   if (path === 'me' && request.method === 'GET') {
     const { error } = await requireAdminSession(request, env);
-    if (error) return error;
-    return json({ status: 'success', authenticated: true, storage: env?.DATABASE_URL ? 'neon' : 'unconfigured' });
+    if (error) {
+      return json({
+        status: 'error',
+        authenticated: false,
+        storage: env?.DATABASE_URL ? 'neon' : 'unconfigured',
+        devManagerEligible,
+        message: 'Admin session required.',
+      }, 401);
+    }
+    return json({
+      status: 'success',
+      authenticated: true,
+      storage: env?.DATABASE_URL ? 'neon' : 'unconfigured',
+      devManagerEligible,
+    });
   }
 
   if (path === 'login' && request.method === 'POST') {
@@ -49,8 +67,8 @@ export async function handleAdminAuthRoute(request, env, url) {
     if (!currentPassword || !newPassword) {
       return json({ status: 'error', message: 'Current and new password are required.' }, 400);
     }
-    if (String(newPassword).length < 8) {
-      return json({ status: 'error', message: 'New password must be at least 8 characters.' }, 400);
+    if (String(newPassword).length < 8 || String(newPassword).length > 128) {
+      return json({ status: 'error', message: 'New password must be between 8 and 128 characters.' }, 400);
     }
 
     const storedHash = await getAdminPasswordHash(env);
@@ -61,6 +79,34 @@ export async function handleAdminAuthRoute(request, env, url) {
     const newHash = await createAdminPasswordHash(newPassword);
     await setAdminPasswordHash(env, newHash);
     return json({ status: 'success', message: 'Password updated successfully.' });
+  }
+
+  if (path === 'reset-password-hash' && request.method === 'POST') {
+    if (!verifySameOriginWorkerRequest(request)) {
+      return json({ status: 'error', message: 'Invalid request origin.' }, 403);
+    }
+    if (!customerPayload) {
+      return json({ status: 'error', message: 'Verified customer login required.' }, 401);
+    }
+    if (!devManagerEligible) {
+      return json({ status: 'error', message: 'Restricted exclusively to Development Manager Arup Mondal.' }, 403);
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const newPassword = typeof body?.newPassword === 'string' ? body.newPassword : '';
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return json({ status: 'error', message: 'New password must be between 8 and 128 characters.' }, 400);
+    }
+
+    const newHash = await createAdminPasswordHash(newPassword);
+    await setAdminPasswordHash(env, newHash);
+    const token = await issueAdminSessionToken(env);
+    const cookie = await issueAdminSessionCookie(env);
+    return json(
+      { status: 'success', token, storage: env?.DATABASE_URL ? 'neon' : 'unconfigured', message: 'Admin password hash reset successfully.' },
+      200,
+      { 'Set-Cookie': cookie }
+    );
   }
 
   return json({ status: 'error', message: 'Not found.' }, 404);

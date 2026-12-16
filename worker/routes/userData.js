@@ -2,6 +2,8 @@ import { eq, and, ne, desc, gte, inArray, sql as rawSql } from 'drizzle-orm';
 import { db, withTransaction, schema } from '../db.js';
 import { requireAdminSession, requireCustomerSession } from '../auth.js';
 import { sanitizePageVisitPayload, aggregateTrafficMetrics } from '../../lib/trafficAnalytics.js';
+import { forwardLeadToCrm, formatLeadPrice } from '../../lib/crmWebhook.js';
+import { validateOrderServicingMinCapServer } from '../../lib/cartRules.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -449,6 +451,15 @@ const saveOrders = async (request, env, session) => {
   const items = await request.json();
   if (!Array.isArray(items) || items.length === 0) return ok({ message: 'No orders to save.' });
 
+  const catalogServices = await db(env)
+    .select({ id: schema.services.id, title: schema.services.title, segment: schema.services.segment })
+    .from(schema.services)
+    .catch(() => []);
+  const servicingCapCheck = validateOrderServicingMinCapServer(items, catalogServices);
+  if (!servicingCapCheck.valid) {
+    return json({ status: 'error', message: servicingCapCheck.message }, 400);
+  }
+
   try {
     await withTransaction(env, async (tx) => {
       const bookedItems = items.filter((i) => i.hubId && i.bookingDate && i.bookingTime);
@@ -554,23 +565,70 @@ const updateOrderStatus = async (request, env, orderId) => {
 
 // ---- Enquiries ----
 
+let enquiriesColumnsEnsured = false;
+const ensureEnquiriesColumns = async (env) => {
+  if (enquiriesColumnsEnsured) return;
+  try {
+    const database = db(env);
+    await database.execute(rawSql`ALTER TABLE "enquiries" ADD COLUMN IF NOT EXISTS "price" text`);
+    await database.execute(rawSql`ALTER TABLE "enquiries" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'Verified' NOT NULL`);
+    enquiriesColumnsEnsured = true;
+  } catch (err) {
+    console.warn('[user-data] Could not ensure enquiries columns:', err?.message || err);
+  }
+};
+
 const getEnquiries = async (env) => {
+  await ensureEnquiriesColumns(env);
   const rows = await db(env).select().from(schema.enquiries).orderBy(desc(schema.enquiries.createdAt)).limit(500);
   return ok({ enquiries: rows });
 };
 
 const saveEnquiry = async (request, env) => {
+  await ensureEnquiriesColumns(env);
   const body = await request.json();
   const name = String(body.name || '').trim().slice(0, 200);
   const mobile = String(body.mobile || '').replace(/\D/g, '').slice(-10);
   const car = String(body.car || '').trim().slice(0, 200);
   const address = String(body.address || '').trim().slice(0, 400);
   const service = String(body.service || '').trim().slice(0, 200);
+  const price = formatLeadPrice(body.price);
+  const rawStatus = String(body.status || '').trim().toLowerCase();
+  const status = rawStatus === 'unverified' ? 'Unverified' : 'Verified';
+  const rawId = Number(body.enquiryId);
+  const enquiryId = Number.isInteger(rawId) && rawId > 0 ? rawId : null;
+  const skipCrmForward = Boolean(body.skipCrmForward);
+  const source = String(body.source || '').trim().slice(0, 100) || 'Website';
   if (!name || mobile.length !== 10) {
     return json({ status: 'error', message: 'Cannot save enquiry without name and valid 10-digit mobile number.' }, 400);
   }
-  await db(env).insert(schema.enquiries).values({ name, mobile, car, address, service });
-  return ok({ message: 'Enquiry saved successfully.' });
+
+  let savedRow = null;
+  if (enquiryId) {
+    const updated = await db(env)
+      .update(schema.enquiries)
+      .set({ name, car, address, service, price, status })
+      .where(and(eq(schema.enquiries.id, enquiryId), eq(schema.enquiries.mobile, mobile)))
+      .returning();
+    savedRow = updated[0] || null;
+  }
+  if (!savedRow) {
+    const inserted = await db(env)
+      .insert(schema.enquiries)
+      .values({ name, mobile, car, address, service, price, status })
+      .returning();
+    savedRow = inserted[0] || { id: Date.now(), name, mobile, car, address, service, price, status };
+  }
+
+  let crmSynced = false;
+  if (!skipCrmForward) {
+    const crmResult = await forwardLeadToCrm(
+      { name, mobile, car, address, service, price, source },
+      { apiKey: env?.CRM_WEBHOOK_API_KEY || '' }
+    );
+    crmSynced = Boolean(crmResult.sent);
+  }
+  return ok({ message: 'Enquiry saved successfully.', enquiry: savedRow, crmSynced });
 };
 
 // ---- Page Visits & Organic Traffic ----

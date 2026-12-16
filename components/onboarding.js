@@ -253,7 +253,7 @@ export const checkAndRunOnboarding = async (pageName) => {
         if (!carSelected && !isTourCompleted('welcome')) {
             createBeacon('#car-selector-trigger', 'welcome');
         }
-    } else if (['car-wash', 'tyre-replacement', 'battery-replacement', 'car-care', 'servicing'].includes(pageName)) {
+    } else if (['car-wash', 'tyre-replacement', 'battery-replacement', 'car-care', 'ppf-ceramic-graphene', 'servicing'].includes(pageName)) {
         if (!carSelected && !isTourCompleted('car-selection-nudge')) {
             createBeacon('#car-selector-trigger', 'car-selection-nudge');
         }

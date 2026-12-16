@@ -18,7 +18,7 @@ import * as api from '../api.js';
 // pulled from the Car Database admin section, since that section doesn't exist until the next
 // sub-phase — safe to wire up as a live lookup later without changing this form's shape.
 const CAR_SIZE_TAGS = ['micro', 'hatchback', 'sedan', 'crossover', 'suv', 'luxury'];
-const SIZE_PRICED_SEGMENTS = ['car wash', 'car care'];
+const SIZE_PRICED_SEGMENTS = ['car wash', 'car care', 'ppf ceramic graphene'];
 
 // Canonical segment spellings — must be exact Title Case: server.js derives the API category
 // from the URL slug via slugToTitle (capitalizes each hyphen-separated word), so a segment here
@@ -26,7 +26,7 @@ const SIZE_PRICED_SEGMENTS = ['car wash', 'car care'];
 // included (a real segment used elsewhere in the codebase) but labelled so admins know that
 // category page isn't live yet. Our Products is live: managed from the "Products" nav entry
 // (see pages/admin.js) and shown on the storefront at /services/our-products (pages/products.js).
-const CANONICAL_SEGMENTS = ['Car Wash', 'Car Care', 'Denting & Painting', 'Tyre Replacement', 'Battery Replacement', 'Servicing', 'Our Products', 'Spare Parts'];
+const CANONICAL_SEGMENTS = ['Car Wash', 'Car Care', 'PPF Ceramic Graphene', 'Denting & Painting', 'Tyre Replacement', 'Battery Replacement', 'Servicing', 'Our Products', 'Spare Parts'];
 const NOT_LIVE_SEGMENTS = ['Spare Parts'];
 const PRODUCTS_SEGMENT = 'Our Products';
 const NEW_SEGMENT_SENTINEL = '__new__';

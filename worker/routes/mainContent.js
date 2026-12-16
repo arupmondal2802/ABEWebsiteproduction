@@ -3,6 +3,7 @@ import { db, schema } from '../db.js';
 import { requireAdminSession } from '../auth.js';
 import { HOMEPAGE_BANNERS } from '../../lib/productsCatalog.js';
 import { MAX_BULK_SERVICES_ROWS, normalizeBulkServicePayloadItem } from '../../lib/csvServices.js';
+import { MAX_BULK_CAR_ROWS, normalizeBulkCarPayloadItem } from '../../lib/csvCarDatabase.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -429,6 +430,173 @@ const deleteCarVariant = async (request, env, id) => {
   return ok({ message: 'Car variant deleted successfully.' });
 };
 
+const bulkSaveCarDatabase = async (request, env) => {
+  if (!env?.DATABASE_URL) {
+    return json({ status: 'error', message: 'DATABASE_URL is not configured on the server.' }, 503);
+  }
+  const body = await request.json();
+  const incoming = body?.rows;
+  if (!Array.isArray(incoming) || incoming.length === 0) {
+    return json({ status: 'error', message: 'rows array must contain at least one car entry.' }, 400);
+  }
+  if (incoming.length > MAX_BULK_CAR_ROWS) {
+    return json({ status: 'error', message: `Bulk upload is limited to ${MAX_BULK_CAR_ROWS} rows per request.` }, 400);
+  }
+
+  const validationErrors = [];
+  const entries = [];
+  incoming.forEach((item, idx) => {
+    const resItem = normalizeBulkCarPayloadItem(item, idx);
+    if (!resItem.ok) validationErrors.push(resItem.error);
+    else entries.push(resItem.entry);
+  });
+  if (validationErrors.length > 0) {
+    return json({ status: 'error', message: validationErrors[0], errors: validationErrors.slice(0, 20) }, 400);
+  }
+
+  const database = db(env);
+  const [existingBrands, existingModels, existingVariants] = await Promise.all([
+    database.select().from(schema.carBrands),
+    database.select().from(schema.carModels),
+    database.select().from(schema.carVariants),
+  ]);
+
+  const brandByLowerName = new Map(
+    existingBrands.map((b) => [String(b.name || '').trim().toLowerCase(), { ...b }])
+  );
+  const modelByKey = new Map(
+    existingModels.map((m) => [`${m.brandId}::${String(m.name || '').trim().toLowerCase()}`, { ...m }])
+  );
+  const variantByKey = new Map(
+    existingVariants.map((v) => [`${v.modelId}::${String(v.version || '').trim().toLowerCase()}`, { ...v }])
+  );
+
+  let brandsCreated = 0;
+  const updatedBrandIds = new Set();
+  let modelsCreated = 0;
+  const updatedModelIds = new Set();
+  let variantsCreated = 0;
+  const updatedVariantIds = new Set();
+
+  for (const entry of entries) {
+    const bName = String(entry.brand || '').trim();
+    if (!bName) continue;
+    const bKey = bName.toLowerCase();
+
+    let brandObj = brandByLowerName.get(bKey);
+    if (!brandObj) {
+      const sortOrderVal = entry.sortOrder !== null && entry.sortOrder !== undefined ? Number(entry.sortOrder) : null;
+      const inserted = await database
+        .insert(schema.carBrands)
+        .values({ name: bName, logo: String(entry.brandLogo || ''), sortOrder: sortOrderVal })
+        .returning();
+      brandObj = { ...inserted[0] };
+      brandByLowerName.set(bKey, brandObj);
+      brandsCreated += 1;
+    } else {
+      const nextLogo = entry.brandLogo ? String(entry.brandLogo) : brandObj.logo;
+      const nextSort = (entry.sortOrder !== null && entry.sortOrder !== undefined) ? Number(entry.sortOrder) : brandObj.sortOrder;
+      if (nextLogo !== brandObj.logo || nextSort !== brandObj.sortOrder) {
+        await database
+          .update(schema.carBrands)
+          .set({ logo: nextLogo || '', sortOrder: nextSort })
+          .where(eq(schema.carBrands.id, brandObj.id));
+        brandObj.logo = nextLogo || '';
+        brandObj.sortOrder = nextSort;
+        updatedBrandIds.add(brandObj.id);
+      }
+    }
+
+    const mName = String(entry.model || '').trim();
+    if (!mName) continue;
+    const mKey = `${brandObj.id}::${mName.toLowerCase()}`;
+
+    let modelObj = modelByKey.get(mKey);
+    if (!modelObj) {
+      const inserted = await database
+        .insert(schema.carModels)
+        .values({ brandId: brandObj.id, name: mName, image: String(entry.modelImage || '') })
+        .returning();
+      modelObj = { ...inserted[0] };
+      modelByKey.set(mKey, modelObj);
+      modelsCreated += 1;
+    } else {
+      const nextImage = entry.modelImage ? String(entry.modelImage) : modelObj.image;
+      if (nextImage !== modelObj.image) {
+        await database
+          .update(schema.carModels)
+          .set({ image: nextImage || '' })
+          .where(eq(schema.carModels.id, modelObj.id));
+        modelObj.image = nextImage || '';
+        updatedModelIds.add(modelObj.id);
+      }
+    }
+
+    const vName = String(entry.version || '').trim();
+    if (!vName) continue;
+    const vKey = `${modelObj.id}::${vName.toLowerCase()}`;
+    const existingVariant = variantByKey.get(vKey);
+
+    if (!existingVariant) {
+      const inserted = await database
+        .insert(schema.carVariants)
+        .values({
+          modelId: modelObj.id,
+          version: vName,
+          yearRange: String(entry.yearRange || ''),
+          fuelType: String(entry.fuelType || ''),
+          tag: String(entry.tag || ''),
+          frontTyresSpec: String(entry.frontTyresSpec || ''),
+          frontTyresWidth: String(entry.frontTyresWidth || ''),
+          frontTyresProfile: String(entry.frontTyresProfile || ''),
+          frontTyresRadius: String(entry.frontTyresRadius || ''),
+          rearTyresSpec: String(entry.rearTyresSpec || ''),
+          rearTyresWidth: String(entry.rearTyresWidth || ''),
+          rearTyresProfile: String(entry.rearTyresProfile || ''),
+          rearTyresRadius: String(entry.rearTyresRadius || ''),
+        })
+        .returning();
+      variantByKey.set(vKey, { ...inserted[0] });
+      variantsCreated += 1;
+    } else {
+      const mergedValues = {
+        yearRange: entry.yearRange || existingVariant.yearRange || '',
+        fuelType: entry.fuelType || existingVariant.fuelType || '',
+        tag: entry.tag || existingVariant.tag || '',
+        frontTyresSpec: entry.frontTyresSpec || existingVariant.frontTyresSpec || '',
+        frontTyresWidth: entry.frontTyresWidth || existingVariant.frontTyresWidth || '',
+        frontTyresProfile: entry.frontTyresProfile || existingVariant.frontTyresProfile || '',
+        frontTyresRadius: entry.frontTyresRadius || existingVariant.frontTyresRadius || '',
+        rearTyresSpec: entry.rearTyresSpec || existingVariant.rearTyresSpec || '',
+        rearTyresWidth: entry.rearTyresWidth || existingVariant.rearTyresWidth || '',
+        rearTyresProfile: entry.rearTyresProfile || existingVariant.rearTyresProfile || '',
+        rearTyresRadius: entry.rearTyresRadius || existingVariant.rearTyresRadius || '',
+      };
+      await database
+        .update(schema.carVariants)
+        .set(mergedValues)
+        .where(eq(schema.carVariants.id, existingVariant.id));
+      variantByKey.set(vKey, { ...existingVariant, ...mergedValues });
+      updatedVariantIds.add(existingVariant.id);
+    }
+  }
+
+  return ok({
+    message: `Processed ${entries.length} car row(s) successfully.`,
+    savedCount: entries.length,
+    stats: {
+      brandsCreated,
+      brandsUpdated: updatedBrandIds.size,
+      modelsCreated,
+      modelsUpdated: updatedModelIds.size,
+      variantsCreated,
+      variantsUpdated: updatedVariantIds.size,
+      totalProcessed: entries.length,
+    },
+    storage: 'neon',
+  });
+};
+
 // ---- Router ----
 
 export async function handleMainContentRoute(request, env, url) {
@@ -473,6 +641,10 @@ export async function handleMainContentRoute(request, env, url) {
     }
 
     if (resource === 'car-data' && method === 'GET') return getCarData(env);
+
+    if (resource === 'car-database' && id === 'bulk' && method === 'POST') {
+      return withAdmin(bulkSaveCarDatabase)(request, env);
+    }
 
     if (resource === 'car-brands') {
       if (method === 'GET' && !id) return withAdmin(getCarBrands)(request, env);

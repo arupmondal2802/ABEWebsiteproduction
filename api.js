@@ -75,6 +75,19 @@ const apiGet = async (path, fallback) => {
   }
 };
 
+const apiAdminGet = async (path, fallback) => {
+  try {
+    const response = await fetch(path, { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+    const data = await response.json();
+    if (data.status !== 'success') throw new Error(data.message);
+    return data;
+  } catch (e) {
+    console.error(`Failed to GET ${path}:`, e);
+    return fallback;
+  }
+};
+
 // In-memory admin token for cross-origin preview iframes where partitioned/SameSite cookies may not stick.
 // Deliberately kept in memory only (never localStorage/sessionStorage).
 let adminBearerToken = '';
@@ -89,7 +102,7 @@ const authHeaders = (extra = {}) => {
 
 // Write (POST/PUT/DELETE/PATCH) — shows a notification and returns {success:false} on failure,
 // same contract the old postToBackend() gave every save/delete call site in this codebase.
-const apiWrite = async (method, path, payload, loadingMessage) => {
+const apiWrite = async (method, path, payload, loadingMessage, { suppressErrorToast = false } = {}) => {
   if (loadingMessage) showLoadingOverlay(true, loadingMessage);
   try {
     const response = await fetch(path, {
@@ -106,7 +119,9 @@ const apiWrite = async (method, path, payload, loadingMessage) => {
     return { success: true, data: result };
   } catch (error) {
     console.error(`Error on ${method} ${path}:`, error);
-    showNotification(`Failed to save data: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    if (!suppressErrorToast) {
+      showNotification(`Failed to save data: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
     return { success: false, data: null };
   } finally {
     if (loadingMessage) showLoadingOverlay(false);
@@ -200,9 +215,9 @@ export const saveCurrentUserProfile = async () => {
   return result.success;
 };
 
-export const saveEnquiry = async (enquiryData, { silent = false } = {}) => {
-  const result = await apiWrite('POST', '/api/user-data/enquiries', enquiryData, silent ? null : 'Submitting your enquiry...');
-  return result.success;
+export const saveEnquiry = async (enquiryData, { silent = false, returnDetails = false, suppressErrorToast = false } = {}) => {
+  const result = await apiWrite('POST', '/api/user-data/enquiries', enquiryData, silent ? null : 'Submitting your enquiry...', { suppressErrorToast });
+  return returnDetails ? result : result.success;
 };
 
 export const fetchEnquiries = async () => {
@@ -316,12 +331,12 @@ export const saveAddonAvailability = async (addonAvailabilityData) => {
 
 // Verifies the MSG91 widget's access-token server-side and establishes the httpOnly customer
 // session cookie. Returns the mobile number the server confirmed, or null on failure.
-export const verifyOtpWithServer = async (accessToken) => {
+export const verifyOtpWithServer = async (accessToken, mobile = '') => {
   const response = await fetch('/api/auth/verify-otp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
-    body: JSON.stringify({ accessToken }),
+    body: JSON.stringify({ accessToken, mobile }),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.status !== 'success') {
@@ -394,16 +409,18 @@ export const adminCheckSessionStatus = async () => {
         authenticated: Boolean(result.authenticated),
         storage: result.storage || 'neon',
         needsSetup: false,
+        devManagerEligible: Boolean(result.devManagerEligible),
       };
     }
     return {
       authenticated: false,
       storage: result.storage || null,
       needsSetup: Boolean(result.needsSetup),
+      devManagerEligible: Boolean(result.devManagerEligible),
     };
   } catch (error) {
     console.error('Error checking admin session:', error);
-    return { authenticated: false, storage: null, needsSetup: false };
+    return { authenticated: false, storage: null, needsSetup: false, devManagerEligible: false };
   }
 };
 
@@ -426,6 +443,37 @@ export const changeAdminPassword = async (currentPassword, newPassword) => {
   } catch (error) {
     console.error('Error changing admin password:', error);
     return { success: false, message: 'Could not reach the server.' };
+  }
+};
+
+export const resetAdminPasswordHash = async (newPassword) => {
+  try {
+    const response = await fetch('/api/admin/reset-password-hash', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ newPassword }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && result.status === 'success') {
+      if (result.token) adminBearerToken = result.token;
+      return {
+        success: true,
+        message: result.message || 'Admin password hash reset successfully.',
+        storage: result.storage || null,
+      };
+    }
+    return {
+      success: false,
+      message: result.message || 'Could not reset admin password hash.',
+      storage: result.storage || null,
+    };
+  } catch (error) {
+    console.error('Error resetting admin password hash:', error);
+    return { success: false, message: 'Could not reach the server.', storage: null };
   }
 };
 
@@ -540,7 +588,7 @@ export const saveProductCategory = async (categoryData) => {
 export const deleteProductCategory = async (id) => (await apiWrite('DELETE', `/api/content/product-categories/${id}`, undefined, 'Deleting category...')).success;
 
 export const fetchCarBrandsAdmin = async () => {
-  const data = await apiGet('/api/content/car-brands', { carBrands: [] });
+  const data = await apiAdminGet('/api/content/car-brands', { carBrands: [] });
   return data.carBrands || [];
 };
 export const saveCarBrand = async (brandData) => {
@@ -551,7 +599,7 @@ export const saveCarBrand = async (brandData) => {
 export const deleteCarBrand = async (id) => (await apiWrite('DELETE', `/api/content/car-brands/${id}`, undefined, 'Deleting brand...')).success;
 
 export const fetchCarModelsAdmin = async () => {
-  const data = await apiGet('/api/content/car-models', { carModels: [] });
+  const data = await apiAdminGet('/api/content/car-models', { carModels: [] });
   return data.carModels || [];
 };
 export const saveCarModel = async (modelData) => {
@@ -562,7 +610,7 @@ export const saveCarModel = async (modelData) => {
 export const deleteCarModel = async (id) => (await apiWrite('DELETE', `/api/content/car-models/${id}`, undefined, 'Deleting model...')).success;
 
 export const fetchCarVariantsAdmin = async () => {
-  const data = await apiGet('/api/content/car-variants', { carVariants: [] });
+  const data = await apiAdminGet('/api/content/car-variants', { carVariants: [] });
   return data.carVariants || [];
 };
 export const saveCarVariant = async (variantData) => {
@@ -571,3 +619,79 @@ export const saveCarVariant = async (variantData) => {
   return result.success;
 };
 export const deleteCarVariant = async (id) => (await apiWrite('DELETE', `/api/content/car-variants/${id}`, undefined, 'Deleting variant...')).success;
+
+export const bulkSaveCarDatabase = async (rows, onProgress = null) => {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) {
+    return { success: false, savedCount: 0, failedCount: 0, errors: ['No valid car rows to upload.'] };
+  }
+
+  const CHUNK_SIZE = 200;
+  const totalChunks = Math.ceil(list.length / CHUNK_SIZE);
+  let savedCount = 0;
+  let failedCount = 0;
+  let storage = '';
+  let warning = '';
+  const errors = [];
+  const totals = {
+    brandsCreated: 0,
+    brandsUpdated: 0,
+    modelsCreated: 0,
+    modelsUpdated: 0,
+    variantsCreated: 0,
+    variantsUpdated: 0,
+  };
+
+  for (let i = 0; i < totalChunks; i++) {
+    const chunk = list.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    try {
+      const response = await fetch('/api/content/car-database/bulk', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'same-origin',
+        body: JSON.stringify({ rows: chunk }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) handleSessionExpired();
+      if (!response.ok || result.status !== 'success') {
+        failedCount += chunk.length;
+        const batchMsg = result.message || `Batch ${i + 1} failed (${response.status})`;
+        errors.push(`Batch ${i + 1}: ${batchMsg}`);
+      } else {
+        savedCount += Number(result.savedCount) || chunk.length;
+        if (result.storage) storage = result.storage;
+        if (result.warning) warning = result.warning;
+        if (result.stats) {
+          totals.brandsCreated += Number(result.stats.brandsCreated) || 0;
+          totals.brandsUpdated += Number(result.stats.brandsUpdated) || 0;
+          totals.modelsCreated += Number(result.stats.modelsCreated) || 0;
+          totals.modelsUpdated += Number(result.stats.modelsUpdated) || 0;
+          totals.variantsCreated += Number(result.stats.variantsCreated) || 0;
+          totals.variantsUpdated += Number(result.stats.variantsUpdated) || 0;
+        }
+      }
+    } catch (error) {
+      failedCount += chunk.length;
+      errors.push(`Batch ${i + 1} network error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress({
+        processed: Math.min((i + 1) * CHUNK_SIZE, list.length),
+        total: list.length,
+        chunkIndex: i + 1,
+        totalChunks,
+      });
+    }
+  }
+
+  return {
+    success: failedCount === 0 && savedCount > 0,
+    savedCount,
+    failedCount,
+    stats: totals,
+    storage,
+    warning,
+    errors,
+  };
+};

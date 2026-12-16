@@ -34,6 +34,13 @@ export const renderDentingPaintingPageToString = (data) => {
     return `
         ${renderBreadcrumbsHtml(DENTING_BREADCRUMBS)}
         <h1>Car Denting &amp; Colour-Matched Painting in Krishnanagar &amp; Nadia</h1>
+        <div class="service-category-notice" role="note">
+            <i class="fas fa-truck-pickup" aria-hidden="true"></i>
+            <div>
+                <strong>Doorstep Pickup &amp; Drop Service (On-Site Doorstep Launching Soon)</strong>
+                <p>Denting &amp; Painting is currently provided via convenient <strong>doorstep pickup &amp; drop</strong> to our dedicated paint booth &amp; bodyshop for dust-free, OEM colour-matched finishing — not as an on-site doorstep service yet. Full on-site doorstep denting &amp; painting will be launched in the near future. Orders also require a cart total above <strong>₹1,499</strong> to check out.</p>
+            </div>
+        </div>
         <div class="service-packages-grid">
             ${servicesHtml}
         </div>
@@ -54,6 +61,13 @@ export const initializeDentingPaintingPage = async () => {
     pageContainer.innerHTML = `
         ${renderBreadcrumbsHtml(DENTING_BREADCRUMBS)}
         <h1>Car Denting &amp; Colour-Matched Painting in Krishnanagar &amp; Nadia</h1>
+        <div class="service-category-notice" role="note">
+            <i class="fas fa-truck-pickup" aria-hidden="true"></i>
+            <div>
+                <strong>Doorstep Pickup &amp; Drop Service (On-Site Doorstep Launching Soon)</strong>
+                <p>Denting &amp; Painting is currently provided via convenient <strong>doorstep pickup &amp; drop</strong> to our dedicated paint booth &amp; bodyshop for dust-free, OEM colour-matched finishing — not as an on-site doorstep service yet. Full on-site doorstep denting &amp; painting will be launched in the near future. Orders also require a cart total above <strong>₹1,499</strong> to check out.</p>
+            </div>
+        </div>
         <div class="service-packages-grid">
             ${Array(3).fill(createSkeletonCardHTML()).join('')}
         </div>
@@ -85,9 +99,9 @@ export const initializeDentingPaintingPage = async () => {
             listContainer.innerHTML = `
                 <div class="empty-state-view" style="grid-column: 1 / -1; padding: 48px 20px; text-align: center;">
                     <i class="fas fa-spray-can" style="font-size: 40px; color: var(--brand-primary); margin-bottom: 16px;"></i>
-                    <h3>Doorstep Dent Inspection &amp; Body Painting</h3>
-                    <p style="max-width: 540px; margin: 10px auto 24px; color: var(--text-secondary);">
-                        Get a free dent &amp; scratch assessment, colour-matched panel painting, and bumper restoration quote for your car.
+                    <h3>Dent Inspection &amp; Body Painting via Doorstep Pickup &amp; Drop</h3>
+                    <p style="max-width: 560px; margin: 10px auto 24px; color: var(--text-secondary);">
+                        Get a free dent &amp; scratch assessment, colour-matched panel painting, and bumper restoration quote. Currently carried out via doorstep pickup &amp; drop at our paint booth — on-site doorstep denting &amp; painting will launch in the near future.
                     </p>
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                         <button type="button" class="btn" id="denting-painting-quote-btn" style="opacity: 1; animation: none;">

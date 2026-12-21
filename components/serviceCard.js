@@ -226,7 +226,7 @@ const generateServiceCardContent = (service, isGrid = false) => {
     }
 
     const serviceSegment = service.segment?.trim().toLowerCase();
-    const isCarWashOrCare = serviceSegment === 'car wash' || serviceSegment === 'car care';
+    const isCarWashOrCare = ['car wash', 'car care', 'ppf ceramic graphene', 'ppf / ceramic / graphene', 'ppf / graphene / ceramic', 'ppf, ceramic & graphene'].includes(serviceSegment || '');
     const priceHidden = isServicePriceHidden(service);
 
     const actionsHtml = priceHidden ? `
@@ -482,11 +482,12 @@ const getServiceFeatureList = (service) => {
   return [];
 };
 
-export const createServiceGridCard = (service) => {
+export const createServiceGridCard = (service, options = {}) => {
     const card = document.createElement('article');
     card.className = 'service-grid-card';
     card.dataset.id = service.id;
 
+    const overrideCarInfo = options?.overrideCarInfo || null;
     const serviceUrl = `/services/${slugify(service.segment)}/${service.slug}`;
     const featureList = getServiceFeatureList(service);
     const displayFeatures = featureList.slice(0, 3);
@@ -513,11 +514,11 @@ export const createServiceGridCard = (service) => {
     if (priceHidden) {
         priceRowHtml = `<span class="service-card-price service-price-locked-text"><i class="fas fa-lock" aria-hidden="true"></i> Verify mobile for price</span>`;
     } else {
-        const { price, mrp, isStartingPrice } = calculateServicePrice(service);
-        const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
+        const { price, mrp, isStartingPrice } = calculateServicePrice(service, overrideCarInfo);
+        const selectedCarInfo = overrideCarInfo || (state.isLoggedIn ? state.userDetails : state.guestSelectedCar);
         const selectedVariant = selectedCarInfo?.selectedVariant;
-        const serviceSegment = service.segment?.toLowerCase();
-        const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
+        const serviceSegment = service.segment?.toLowerCase().trim();
+        const isDynamicPriceService = ['car wash', 'car care', 'ppf ceramic graphene', 'ppf / ceramic / graphene', 'ppf / graphene / ceramic', 'ppf, ceramic & graphene'].includes(serviceSegment || '');
 
         if (price === 0 && isDynamicPriceService && !selectedVariant) {
             priceRowHtml = `<span class="service-card-price">Select Car for Price</span>`;
@@ -615,8 +616,8 @@ export const createServiceGridCardToString = (service) => {
         const { price, mrp, isStartingPrice } = calculateServicePrice(service);
         const selectedCarInfo = state.isLoggedIn ? state.userDetails : state.guestSelectedCar;
         const selectedVariant = selectedCarInfo?.selectedVariant;
-        const serviceSegment = service.segment?.toLowerCase();
-        const isDynamicPriceService = serviceSegment === 'car wash' || serviceSegment === 'car care';
+        const serviceSegment = service.segment?.toLowerCase().trim();
+        const isDynamicPriceService = ['car wash', 'car care', 'ppf ceramic graphene', 'ppf / ceramic / graphene', 'ppf / graphene / ceramic', 'ppf, ceramic & graphene'].includes(serviceSegment || '');
 
         if (price === 0 && isDynamicPriceService && !selectedVariant) {
             priceRowHtml = `<span class="service-card-price">Select Car for Price</span>`;

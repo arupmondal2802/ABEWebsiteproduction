@@ -343,3 +343,10 @@ export const pageVisits = pgTable('page_visits', {
   visitorIdIdx: index('idx_page_visits_visitor_id').on(table.visitorId),
   pathIdx: index('idx_page_visits_path').on(table.path),
 }));
+
+export const siteConfigs = pgTable('site_configs', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+

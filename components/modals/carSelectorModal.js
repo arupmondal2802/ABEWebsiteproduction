@@ -280,7 +280,6 @@ export const handleCarSelectionConfirm = async button => {
         const isDynamicPricePage = [
             '/services/car-wash',
             '/services/car-care',
-            '/services/ppf-ceramic-graphene',
             '/services/tyre-replacement',
         ].some(basePath => currentPath.startsWith(basePath));
 

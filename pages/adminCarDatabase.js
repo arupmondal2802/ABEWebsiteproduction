@@ -116,10 +116,10 @@ const recalculateCarCsvRows = () => {
 
 const renderCarStorageBadge = () => {
     if (carDbStorageMode === 'neon') {
-        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — uploads add new brands &amp; models directly into your live car database.</div>`;
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — CSV uploads and brand/model/variant edits save permanently to your live Neon database.</div>`;
     }
-    if (carDbStorageMode === 'preview-cache') {
-        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-hdd"></i> Preview Storage Active — CSV changes appear immediately in the admin tree &amp; customer car picker here. Add <code>DATABASE_URL</code> in Secrets for live Neon DB persistence.</div>`;
+    if (carDbStorageMode === 'preview-cache' || carDbStorageMode === 'unconfigured') {
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Browsing cached preview data only. Add your Neon <code>DATABASE_URL</code> to Secrets (or <code>.env.local</code>) so CSV uploads save permanently in Neon and never vanish on restart.</div>`;
     }
     return '';
 };
@@ -311,13 +311,14 @@ const renderCarBulkCsvCard = () => {
     const statsDetail = stats
         ? ` Brands: +${stats.brandsCreated} new / ${stats.brandsUpdated} updated; Models: +${stats.modelsCreated} new / ${stats.modelsUpdated} updated; Variants: +${stats.variantsCreated} new / ${stats.variantsUpdated} updated.`
         : '';
-    const storageNote = summary?.storage === 'neon'
-        ? ' Stored in Neon PostgreSQL.'
+    const isNeonSaved = summary?.storage === 'neon';
+    const storageNote = isNeonSaved
+        ? ' Saved permanently in Neon PostgreSQL.'
         : (summary?.warning ? ` (${escapeHtml(summary.warning)})` : '');
     const summaryHtml = summary ? `
-        <div class="admin-bulk-alert ${summary.failedCount === 0 ? 'success' : (summary.savedCount > 0 ? 'warn' : 'error')}">
-            <strong>${summary.failedCount === 0 ? 'Car database CSV upload completed!' : 'Car database CSV upload finished with issues.'}</strong>
-            Processed ${summary.savedCount} row(s)${summary.failedCount > 0 ? `, failed ${summary.failedCount}` : ''}.${escapeHtml(statsDetail)}${storageNote}
+        <div class="admin-bulk-alert ${summary.failedCount === 0 && isNeonSaved ? 'success' : (summary.savedCount > 0 ? 'warn' : 'error')}">
+            <strong>${summary.failedCount === 0 && isNeonSaved ? 'Car database saved permanently to Neon PostgreSQL!' : 'Car database upload failed or could not save to Neon.'}</strong>
+            ${summary.savedCount > 0 ? `Processed ${summary.savedCount} row(s)${summary.failedCount > 0 ? `, failed ${summary.failedCount}` : ''}.${escapeHtml(statsDetail)}${storageNote}` : ''}
             ${summary.errors?.length ? `<div style="margin-top:4px">${summary.errors.slice(0, 5).map(escapeHtml).join('<br>')}</div>` : ''}
         </div>` : '';
 
@@ -448,15 +449,21 @@ const handleCarBulkCsvUpload = async () => {
     bulkCarState.uploading = false;
     bulkCarState.resultSummary = result;
 
-    if (result.savedCount > 0) {
+    if (result.savedCount > 0 && result.failedCount === 0) {
         await loadCarDatabaseData();
         api.fetchCarDatabase().catch(() => {});
         const s = result.stats;
         const msg = s
-            ? `Car database updated: +${s.brandsCreated} brand(s), +${s.modelsCreated} model(s), +${s.variantsCreated} variant(s)`
-            : `Processed ${result.savedCount} car row(s)!`;
+            ? `Saved permanently to Neon: +${s.brandsCreated} brand(s), +${s.modelsCreated} model(s), +${s.variantsCreated} variant(s)`
+            : `Processed ${result.savedCount} car row(s) in Neon!`;
         showNotification(msg, 'success');
+    } else if (result.errorCode === 'NEON_DATABASE_NOT_CONFIGURED') {
+        showNotification('Neon DATABASE_URL is not configured — add DATABASE_URL in Secrets so uploads save permanently.', 'error');
     } else {
+        if (result.savedCount > 0) {
+            await loadCarDatabaseData();
+            api.fetchCarDatabase().catch(() => {});
+        }
         showNotification(result.errors?.[0] || 'Car database CSV upload failed.', 'error');
     }
     refreshCarBulkCsvArea();
@@ -588,7 +595,8 @@ export const renderCarDatabaseSection = () => `
                 </button>
             </div>
         </div>
-        <p style="color:var(--text-secondary);font-size:14px;margin-bottom:12px">Brand → Model → Variant. Click a row to expand it, or upload a CSV above to add new brands, add new models under existing brands, or update variants in bulk.</p>
+        <div id="car-db-storage-banner" style="margin-bottom:12px">${renderCarStorageBadge()}</div>
+        <p style="color:var(--text-secondary);font-size:14px;margin-bottom:12px">Brand → Model → Variant. Click a row to expand it, or upload a CSV above to add new brands, add new models under existing brands, or update variants permanently in Neon PostgreSQL.</p>
         <div id="car-db-tree-area"><p class="admin-empty">Loading car database...</p></div>
         <div style="margin-top:14px">
             <div class="admin-form-grid">
@@ -606,7 +614,12 @@ const renderTree = () => {
     return carBrandsCache.map(renderBrandBlock).join('');
 };
 
-const refreshTree = () => { const a = document.getElementById('car-db-tree-area'); if (a) a.innerHTML = renderTree(); };
+const refreshTree = () => {
+    const a = document.getElementById('car-db-tree-area');
+    if (a) a.innerHTML = renderTree();
+    const banner = document.getElementById('car-db-storage-banner');
+    if (banner) banner.innerHTML = renderCarStorageBadge();
+};
 
 const readSortOrder = (inputId) => {
     const raw = document.getElementById(inputId)?.value.trim();
@@ -614,15 +627,20 @@ const readSortOrder = (inputId) => {
 };
 
 export const loadCarDatabaseData = async () => {
-    const [brands, models, variants] = await Promise.all([api.fetchCarBrandsAdmin(), api.fetchCarModelsAdmin(), api.fetchCarVariantsAdmin()]);
-    carBrandsCache = brands;
+    const [brandsMeta, models, variants] = await Promise.all([
+        api.fetchCarBrandsAdmin({ withMeta: true }),
+        api.fetchCarModelsAdmin(),
+        api.fetchCarVariantsAdmin(),
+    ]);
+    carBrandsCache = brandsMeta.carBrands || [];
+    if (brandsMeta.storage) carDbStorageMode = brandsMeta.storage;
     carModelsCache = models;
     carVariantsCache = variants;
     refreshTree();
     if (bulkCarState.matrix.length > 0) {
         recalculateCarCsvRows();
-        refreshCarBulkCsvArea();
     }
+    refreshCarBulkCsvArea();
 };
 
 export const bindCarDatabaseListeners = (container) => {

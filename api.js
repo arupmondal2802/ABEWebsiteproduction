@@ -587,8 +587,9 @@ export const saveProductCategory = async (categoryData) => {
 };
 export const deleteProductCategory = async (id) => (await apiWrite('DELETE', `/api/content/product-categories/${id}`, undefined, 'Deleting category...')).success;
 
-export const fetchCarBrandsAdmin = async () => {
-  const data = await apiAdminGet('/api/content/car-brands', { carBrands: [] });
+export const fetchCarBrandsAdmin = async ({ withMeta = false } = {}) => {
+  const data = await apiAdminGet('/api/content/car-brands', { carBrands: [], storage: '' });
+  if (withMeta) return { carBrands: data.carBrands || [], storage: data.storage || '' };
   return data.carBrands || [];
 };
 export const saveCarBrand = async (brandData) => {
@@ -626,12 +627,13 @@ export const bulkSaveCarDatabase = async (rows, onProgress = null) => {
     return { success: false, savedCount: 0, failedCount: 0, errors: ['No valid car rows to upload.'] };
   }
 
-  const CHUNK_SIZE = 200;
+  const CHUNK_SIZE = 100;
   const totalChunks = Math.ceil(list.length / CHUNK_SIZE);
   let savedCount = 0;
   let failedCount = 0;
   let storage = '';
   let warning = '';
+  let errorCode = '';
   const errors = [];
   const totals = {
     brandsCreated: 0,
@@ -655,8 +657,14 @@ export const bulkSaveCarDatabase = async (rows, onProgress = null) => {
       if (response.status === 401) handleSessionExpired();
       if (!response.ok || result.status !== 'success') {
         failedCount += chunk.length;
+        if (result.storage) storage = result.storage;
+        if (result.code) errorCode = result.code;
         const batchMsg = result.message || `Batch ${i + 1} failed (${response.status})`;
         errors.push(`Batch ${i + 1}: ${batchMsg}`);
+        if (result.code === 'NEON_DATABASE_NOT_CONFIGURED') {
+          failedCount += list.length - ((i + 1) * CHUNK_SIZE);
+          break;
+        }
       } else {
         savedCount += Number(result.savedCount) || chunk.length;
         if (result.storage) storage = result.storage;
@@ -691,7 +699,44 @@ export const bulkSaveCarDatabase = async (rows, onProgress = null) => {
     failedCount,
     stats: totals,
     storage,
+    errorCode,
     warning,
     errors,
   };
 };
+
+export const fetchPpfStudioConfig = async () => {
+  try {
+    const response = await fetch('/api/content/ppf-studio-config', { method: 'GET', credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+    const data = await response.json();
+    if (data.status !== 'success') throw new Error(data.message || 'Failed to load PPF Studio configuration.');
+    if (data.config) state.setPpfStudioConfig(data.config);
+    return {
+      config: data.config || null,
+      isCustom: Boolean(data.isCustom),
+      updatedAt: data.updatedAt || null,
+      storage: data.storage || null,
+    };
+  } catch (error) {
+    console.warn('Could not load PPF Studio config from server, using defaults:', error?.message || error);
+    return { config: null, isCustom: false, updatedAt: null, storage: null };
+  }
+};
+
+export const savePpfStudioConfig = async (config) => {
+  const result = await apiWrite('PUT', '/api/content/ppf-studio-config', { config }, 'Saving PPF Studio config...');
+  if (result.success && result.data?.config) {
+    state.setPpfStudioConfig(result.data.config);
+  }
+  return result;
+};
+
+export const resetPpfStudioConfig = async () => {
+  const result = await apiWrite('DELETE', '/api/content/ppf-studio-config', undefined, 'Resetting PPF Studio config...');
+  if (result.success && result.data?.config) {
+    state.setPpfStudioConfig(result.data.config);
+  }
+  return result;
+};
+

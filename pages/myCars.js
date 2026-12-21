@@ -2,6 +2,7 @@ import * as state from '../state.js';
 import * as api from '../api.js';
 import { navigate } from '../router.js';
 import { updatePageMetadata, showNotification, escapeHtml } from '../lib/utils.js';
+import { getCarGarageRecords, formatShortDate } from '../lib/garageHistory.js';
 
 export const getUserCars = () => {
     if (!state.userDetails?.mobile) return [];
@@ -30,6 +31,7 @@ export const addCarToList = (carData) => {
         registrationNumber: carData.registrationNumber || '',
         colour: carData.colour || '',
         fuelType: carData.fuelType || carData.selectedVariant?.fuel_type || '',
+        serviceHistory: Array.isArray(carData.serviceHistory) ? carData.serviceHistory : [],
     };
     cars.push(newCar);
     saveUserCars(cars);
@@ -72,6 +74,7 @@ export const syncCurrentCarIntoList = () => {
                 registrationNumber: dbCar.registrationNumber || '',
                 colour: dbCar.colour || '',
                 fuelType: dbCar.fuelType || dbCar.selectedVariant?.fuel_type || '',
+                serviceHistory: Array.isArray(dbCar.serviceHistory) ? dbCar.serviceHistory : [],
             }];
             changed = true;
         }
@@ -89,6 +92,7 @@ export const syncCurrentCarIntoList = () => {
             registrationNumber: '',
             colour: '',
             fuelType: current.fuel_type || '',
+            serviceHistory: [],
         }];
         changed = true;
     }
@@ -144,7 +148,7 @@ export const setCarAsCurrent = async (car) => {
 };
 
 export const renderMyCarsPage = () => {
-    updatePageMetadata('My Cars | A Big Engine', 'Manage your saved vehicles');
+    updatePageMetadata('My Garage & Warranties | A Big Engine', 'Manage your saved vehicles, digital warranty cards, and service history');
     const container = document.getElementById('my-cars-content');
     if (!container) return;
     if (!state.isLoggedIn) {
@@ -153,26 +157,91 @@ export const renderMyCarsPage = () => {
     }
     const cars = syncCurrentCarIntoList();
     const currentVariant = state.userDetails?.selectedVariant;
-    const meta = (car) =>
+    const allOrders = Array.isArray(state.userOrders) ? state.userOrders : [];
+
+    const allVaultWarranties = [];
+    const carRecordsMap = new Map();
+    cars.forEach((car) => {
+        const rec = getCarGarageRecords(car, allOrders, cars, currentVariant);
+        carRecordsMap.set(car.id, rec);
+        rec.warrantyCards
+            .filter((w) => w.isActive)
+            .forEach((w) => allVaultWarranties.push({ ...w, carId: car.id, carTitle: car.carBrandModel || `${car.brand} ${car.model}`.trim() }));
+    });
+
+    const meta = (car, rec) =>
         (car.registrationNumber ? '<span class="car-reg-badge"><i class="fas fa-id-card"></i> ' + escapeHtml(car.registrationNumber) + '</span>' : '') +
         (car.colour ? '<span class="car-meta-chip">' + escapeHtml(car.colour) + '</span>' : '') +
-        (car.fuelType ? '<span class="car-meta-chip">' + escapeHtml(car.fuelType) + '</span>' : '');
+        (car.fuelType ? '<span class="car-meta-chip">' + escapeHtml(car.fuelType) + '</span>' : '') +
+        `<span class="car-meta-chip">${rec.activeWarrantyCount} Warrant${rec.activeWarrantyCount === 1 ? 'y' : 'ies'} · ${rec.historyEntries.length} Log${rec.historyEntries.length === 1 ? '' : 's'}</span>`;
+
     const carCard = (car) => {
         const isCurrent = isSameVariant(car.selectedVariant, currentVariant);
+        const rec = carRecordsMap.get(car.id) || { activeWarrantyCount: 0, historyEntries: [] };
         const action = isCurrent
             ? '<span class="car-current-badge"><i class="fas fa-check-circle"></i> Current</span>'
             : '<button class="use-this-car-btn" data-use-car-id="' + escapeHtml(car.id) + '">Use this car</button>';
         const title = escapeHtml(car.carBrandModel || (car.brand + ' ' + car.model));
-        return '<div class="my-car-card' + (isCurrent ? ' is-current' : '') + '" data-car-id="' + escapeHtml(car.id) + '" role="button" tabindex="0"><div class="my-car-icon"><i class="fas fa-car"></i></div><div class="my-car-info"><h3>' + title + '</h3><p class="car-variant-text">' + escapeHtml(car.variant || '') + '</p><div class="car-meta-row">' + meta(car) + '</div></div><div class="my-car-actions">' + action + '<i class="fas fa-chevron-right car-card-arrow"></i></div></div>';
+        return '<div class="my-car-card' + (isCurrent ? ' is-current' : '') + '" data-car-id="' + escapeHtml(car.id) + '" role="button" tabindex="0"><div class="my-car-icon"><i class="fas fa-car"></i></div><div class="my-car-info"><h3>' + title + '</h3><p class="car-variant-text">' + escapeHtml(car.variant || '') + '</p><div class="car-meta-row">' + meta(car, rec) + '</div></div><div class="my-car-actions">' + action + '<i class="fas fa-chevron-right car-card-arrow"></i></div></div>';
     };
-    const carsHtml = cars.length > 0 ? cars.map(carCard).join('') : '<div class="my-cars-empty"><i class="fas fa-car-side"></i><p>No cars added yet</p><p class="empty-sub">Add your first car for personalised recommendations</p></div>';
+
+    const carsHtml = cars.length > 0
+        ? cars.map(carCard).join('')
+        : '<div class="my-cars-empty"><i class="fas fa-car-side"></i><p>No cars added yet</p><p class="empty-sub">Add your first car for personalised recommendations &amp; digital warranties</p></div>';
+
+    const warrantyVaultHtml = allVaultWarranties.length > 0
+        ? `
+            <section class="garage-vault-section" aria-label="Active Digital Warranty Cards">
+                <div class="garage-vault-head">
+                    <h2>Active Digital Warranty Cards</h2>
+                    <span>${allVaultWarranties.length} Active</span>
+                </div>
+                <div class="garage-vault-list">
+                    ${allVaultWarranties.slice(0, 4).map((w) => `
+                        <article class="garage-mini-warranty">
+                            <div class="garage-mini-top">
+                                <span class="garage-mini-badge">${escapeHtml(w.badge)}</span>
+                                <span class="garage-mini-code">${escapeHtml(w.certificateCode)}</span>
+                            </div>
+                            <h3>${escapeHtml(w.title)}</h3>
+                            <p class="garage-mini-car">${escapeHtml(w.carTitle)} · Valid till <strong>${escapeHtml(formatShortDate(w.validUntil))}</strong></p>
+                            <div class="garage-mini-actions">
+                                <button type="button" class="text-btn garage-open-car-btn" data-car-id="${escapeHtml(w.carId)}">Open Logbook</button>
+                                <a href="${escapeHtml(w.whatsappUrl)}" target="_blank" rel="noopener noreferrer" class="garage-wa-link">
+                                    <i class="fab fa-whatsapp" aria-hidden="true"></i> Book Checkup
+                                </a>
+                            </div>
+                        </article>
+                    `).join('')}
+                </div>
+            </section>
+        `
+        : `
+            <section class="garage-vault-section garage-vault-empty" aria-label="Digital Warranty Vault">
+                <div class="garage-vault-head">
+                    <h2>Digital Warranty Cards &amp; Logbook</h2>
+                </div>
+                <p>Tap any vehicle above to view past bookings or record offline PPF, 10H Graphene, 9H Ceramic, battery, or servicing dates for digital warranty tracking.</p>
+            </section>
+        `;
+
     const returnTo = sessionStorage.getItem('carSelectReturnTo');
     const selectBanner = returnTo ? '<div class="car-select-banner"><i class="fas fa-hand-pointer"></i> Tap a car to use it for your service</div>' : '';
-    container.innerHTML = '<div class="my-cars-page">' + selectBanner + '<div class="my-cars-header"><h1>My Cars</h1><p>Manage your saved vehicles</p></div><div class="my-cars-list">' + carsHtml + '</div><div class="my-cars-actions"><button class="add-new-car-btn" id="add-new-car-btn"><i class="fas fa-plus-circle"></i> Add New Car</button></div></div>';
+
+    container.innerHTML =
+        '<div class="my-cars-page">' +
+        selectBanner +
+        '<div class="my-cars-header"><h1>My Garage</h1><p>Manage saved vehicles, service history logs, and digital warranty cards</p></div>' +
+        '<div class="my-cars-list">' + carsHtml + '</div>' +
+        '<div class="my-cars-actions"><button class="add-new-car-btn" id="add-new-car-btn"><i class="fas fa-plus-circle"></i> Add New Car</button></div>' +
+        warrantyVaultHtml +
+        '</div>';
+
     document.getElementById('add-new-car-btn')?.addEventListener('click', async () => {
         const { openCarSelectorModal } = await import('../components/modals/carSelectorModal.js');
         await openCarSelectorModal({ addMode: true });
     });
+
     container.querySelectorAll('.use-this-car-btn').forEach(btn => {
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
@@ -183,6 +252,14 @@ export const renderMyCarsPage = () => {
             }
         });
     });
+
+    container.querySelectorAll('.garage-open-car-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            state.setCurrentCarDetailId(btn.dataset.carId);
+            await navigate('/car-detail');
+        });
+    });
+
     container.querySelectorAll('.my-car-card').forEach(card => {
         card.addEventListener('click', async () => {
             const returnPath = sessionStorage.getItem('carSelectReturnTo');

@@ -11,6 +11,7 @@ import { renderLeadsSection, loadLeadsData, bindLeadsListeners } from './adminLe
 import { renderOrdersSection, loadOrdersData, bindOrdersListeners } from './adminOrders.js';
 import { renderCustomersSection, loadCustomersData, bindCustomersListeners } from './adminCustomers.js';
 import { renderTrafficSection, loadTrafficData, bindTrafficListeners } from './adminTraffic.js';
+import { renderPpfStudioSection, loadPpfStudioData, bindPpfStudioListeners } from './adminPpfStudio.js';
 
 const DEFAULT_TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM'];
 const DEFAULT_HUB_COORDS = { lat: 23.4063, lon: 88.5022 }; // Krishnanagar - matches the site's existing default location
@@ -58,8 +59,9 @@ const NAV_GROUPS = [
         { id: 'customers', label: 'Customers List', icon: 'fa-users' },
         { id: 'leads', label: 'Customer Leads', icon: 'fa-user-check' },
     ] },
-    { label: 'Homepage', items: [
+    { label: 'Homepage & Studio Pages', items: [
         { id: 'homepage', label: 'Reels, Testimonials & Banners', icon: 'fa-house' },
+        { id: 'ppf-studio', label: 'PPF Studio & Quote Builder', icon: 'fa-shield-alt' },
     ] },
     { label: 'Operations', items: [
         { id: 'hubs', label: 'Hubs & Outlets', icon: 'fa-map-marker-alt' },
@@ -781,6 +783,7 @@ const loadAdminData = async () => {
     await loadProductCategoriesData();
     await loadServicesData();
     await loadHomepageContentData();
+    await loadPpfStudioData();
     await loadCarDatabaseData();
     await loadOrdersData(hubsCache);
     await loadCustomersData();
@@ -1035,6 +1038,10 @@ const renderDashboard = (container) => {
                         ${renderHomepageContentSection()}
                     </div>
 
+                    <div class="admin-section" data-section="ppf-studio" style="${sectionStyle('ppf-studio')}">
+                        ${renderPpfStudioSection()}
+                    </div>
+
                     <div class="admin-section" data-section="cars" style="${sectionStyle('cars')}">
                         ${renderCarDatabaseSection()}
                     </div>
@@ -1073,6 +1080,7 @@ const renderDashboard = (container) => {
     bindServicesListeners(container);
     bindProductCategoriesListeners(container);
     bindHomepageContentListeners(container);
+    bindPpfStudioListeners(container);
     bindCarDatabaseListeners(container);
     bindOrdersListeners(container);
     bindCustomersListeners(container);

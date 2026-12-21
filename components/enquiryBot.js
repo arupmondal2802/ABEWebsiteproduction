@@ -78,11 +78,32 @@ const handleSubmit = async (e) => {
     setButtonLoadingState(button, false);
 };
 
-export const openEnquiryBot = (defaultService = '') => {
+const updateEnquiryWhatsappHref = () => {
+    const waLink = document.getElementById('enquiry-whatsapp-btn');
+    if (!waLink || !form) return;
+    const name = (form.elements['name']?.value || '').trim();
+    const car = (form.elements['car']?.value || '').trim();
+    const service = (form.elements['service']?.value || '').trim();
+    const area = (form.elements['address']?.value || '').trim();
+
+    const parts = [
+        'Hi A Big Engine, I want an instant service quote:',
+        service ? `• Service: ${service}` : '• Service: General Enquiry',
+        car ? `• Car / Details: ${car}` : null,
+        area ? `• Location: ${area}` : null,
+        name ? `• Name: ${name}` : null,
+    ].filter(Boolean);
+
+    const waNumber = String(state.ppfStudioConfig?.whatsappBuilder?.whatsappNumber || '919403893552').replace(/\D/g, '') || '919403893552';
+    waLink.href = `https://wa.me/${waNumber}?text=${encodeURIComponent(parts.join('\n'))}`;
+};
+
+export const openEnquiryBot = (defaultService = '', options = {}) => {
     if (!modal || !form) {
         console.error("Enquiry modal or form not found in the DOM.");
         return;
     }
+    const { defaultCar = '' } = options || {};
     
     // Pre-fill form if user is logged in
     if (state.isLoggedIn && state.userDetails) {
@@ -93,7 +114,7 @@ export const openEnquiryBot = (defaultService = '') => {
         if (user.selectedVariant) {
             form.elements['car'].value = `${user.selectedVariant.brand || ''} ${user.selectedVariant.model || ''}`.trim();
         } else {
-            form.elements['car'].value = '';
+            form.elements['car'].value = defaultCar || '';
         }
 
         const primaryAddress = user.addresses && user.addresses[0];
@@ -105,15 +126,35 @@ export const openEnquiryBot = (defaultService = '') => {
        
     } else {
         form.reset(); // Clear form for guests
+        const guestVariant = state.getActiveCarInfo?.()?.selectedVariant;
+        if (guestVariant) {
+            form.elements['car'].value = `${guestVariant.brand || ''} ${guestVariant.model || ''}`.trim();
+        } else if (defaultCar) {
+            form.elements['car'].value = defaultCar;
+        }
     }
 
     if (defaultService && form.elements['service']) {
         form.elements['service'].value = defaultService;
     }
 
-    // Attach submit listener if not already attached
+    updateEnquiryWhatsappHref();
+
+    // Attach submit & WhatsApp listeners if not already attached
     if (!form.dataset.listenerAttached) {
         form.addEventListener('submit', handleSubmit);
+        form.addEventListener('input', updateEnquiryWhatsappHref);
+        form.addEventListener('change', updateEnquiryWhatsappHref);
+        document.getElementById('enquiry-whatsapp-btn')?.addEventListener('click', () => {
+            updateEnquiryWhatsappHref();
+            analytics.trackLead({
+                service: form.elements['service']?.value || 'Quick Enquiry',
+                car: form.elements['car']?.value || '',
+                source: 'Website Enquiry Modal',
+                status: 'Initiated',
+                method: 'whatsapp_enquiry_modal',
+            });
+        });
         form.dataset.listenerAttached = 'true';
     }
 

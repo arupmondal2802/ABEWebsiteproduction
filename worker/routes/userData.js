@@ -428,7 +428,7 @@ const saveProfile = async (request, env, session) => {
   return ok({ message: 'User profile updated successfully.' });
 };
 
-const getCustomers = async (env) => {
+const getCustomers = async (_request, env) => {
   if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensureUsersGarageCarsColumn(env);
   const database = db(env);
@@ -580,7 +580,7 @@ const ALLOWED_ORDER_STATUSES = [
   'Cancelled',
 ];
 
-const getOrders = async (env) => {
+const getOrders = async (_request, env) => {
   if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   const rows = await db(env).select().from(schema.orders).orderBy(desc(schema.orders.orderDate), desc(schema.orders.id)).limit(1000);
   return ok({ orders: rows.map(orderRowToOrder), storage: 'neon' });
@@ -631,7 +631,7 @@ const ensureEnquiriesColumns = async (env) => {
   }
 };
 
-const getEnquiries = async (env) => {
+const getEnquiries = async (_request, env) => {
   if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensureEnquiriesColumns(env);
   const rows = await db(env).select().from(schema.enquiries).orderBy(desc(schema.enquiries.createdAt), desc(schema.enquiries.id)).limit(500);

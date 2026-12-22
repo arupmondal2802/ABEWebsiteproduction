@@ -491,8 +491,12 @@ export const trackPageView = (pageName = '', pathOverride = '') => {
         traffic_source: attribution.trafficSource,
     });
 
-    // 3. Meta Pixel PageView (for both initial load and every SPA route transition)
-    trackFB('PageView');
+    // 3. Meta Pixel PageView (skip duplicate on initial load if <head> snippet already fired it)
+    if (window.__abeInitialFbPageViewFired) {
+        window.__abeInitialFbPageViewFired = false;
+    } else {
+        trackFB('PageView');
+    }
 
     // 4. First-party organic traffic analytics
     trackPageVisit({

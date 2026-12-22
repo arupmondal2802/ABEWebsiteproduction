@@ -11,6 +11,7 @@ import {
   isDevManagerCustomerPayload,
   verifySameOriginWorkerRequest,
 } from '../auth.js';
+import { getWorkerDatabaseUrl } from '../db.js';
 
 const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...extraHeaders } });
@@ -20,6 +21,8 @@ export async function handleAdminAuthRoute(request, env, url) {
   const customerPayload = await getVerifiedCustomerSession(request, env);
   const devManagerEligible = isDevManagerCustomerPayload(customerPayload);
 
+  const storageStatus = getWorkerDatabaseUrl(env) ? 'neon' : 'unconfigured';
+
   // Lets the admin panel check "am I currently logged in" on page load — the real session lives
   // in an httpOnly cookie the page's own JS can't read, so this is the only reliable way to know.
   if (path === 'me' && request.method === 'GET') {
@@ -28,7 +31,7 @@ export async function handleAdminAuthRoute(request, env, url) {
       return json({
         status: 'error',
         authenticated: false,
-        storage: env?.DATABASE_URL ? 'neon' : 'unconfigured',
+        storage: storageStatus,
         devManagerEligible,
         message: 'Admin session required.',
       }, 401);
@@ -36,7 +39,7 @@ export async function handleAdminAuthRoute(request, env, url) {
     return json({
       status: 'success',
       authenticated: true,
-      storage: env?.DATABASE_URL ? 'neon' : 'unconfigured',
+      storage: storageStatus,
       devManagerEligible,
     });
   }
@@ -50,7 +53,7 @@ export async function handleAdminAuthRoute(request, env, url) {
     }
     const token = await issueAdminSessionToken(env);
     const cookie = await issueAdminSessionCookie(env);
-    return json({ status: 'success', token, storage: env?.DATABASE_URL ? 'neon' : 'unconfigured' }, 200, { 'Set-Cookie': cookie });
+    return json({ status: 'success', token, storage: storageStatus }, 200, { 'Set-Cookie': cookie });
   }
 
   if (path === 'logout' && request.method === 'POST') {
@@ -103,7 +106,7 @@ export async function handleAdminAuthRoute(request, env, url) {
     const token = await issueAdminSessionToken(env);
     const cookie = await issueAdminSessionCookie(env);
     return json(
-      { status: 'success', token, storage: env?.DATABASE_URL ? 'neon' : 'unconfigured', message: 'Admin password hash reset successfully.' },
+      { status: 'success', token, storage: storageStatus, message: 'Admin password hash reset successfully.' },
       200,
       { 'Set-Cookie': cookie }
     );

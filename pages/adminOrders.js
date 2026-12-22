@@ -21,6 +21,36 @@ let typeFilter = 'all';
 let expandedOrderIds = new Set();
 let isLoading = false;
 let loadError = '';
+let ordersStorageMode = 'unknown';
+
+export const setOrdersStorageMode = (mode) => {
+    ordersStorageMode = mode || 'unknown';
+};
+
+const renderOrdersStorageBanner = () => {
+    if (ordersStorageMode === 'neon') {
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Live orders synced directly from Neon.</div>`;
+    }
+    if (ordersStorageMode === 'preview-cache' || ordersStorageMode === 'unconfigured') {
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Showing local preview storage only (real customer orders live in Neon). Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to sync live orders.</div>`;
+    }
+    return '';
+};
+
+const formatOrdersLoadError = (error) => {
+    if (error?.status === 401) {
+        return 'Admin session expired. Please log in again to load booked orders from Neon.';
+    }
+    if (error?.status === 404) {
+        return 'Orders endpoint (/api/user-data/orders) returned 404 on this server. Redeploy the latest Cloudflare Worker so it matches this frontend.';
+    }
+    if (error?.status === 503 || error?.code === 'NEON_DATABASE_NOT_CONFIGURED') {
+        return error.message || 'Neon PostgreSQL (DATABASE_URL) is not configured on this server.';
+    }
+    return error?.message
+        ? `Could not load booked orders: ${error.message}`
+        : 'Could not load booked orders right now. Please try refreshing.';
+};
 
 const formatCurrency = (amount) => {
     const num = Number(amount) || 0;
@@ -290,7 +320,7 @@ const renderOrdersContent = () => {
         return '<p class="admin-empty">Loading booked orders...</p>';
     }
     if (loadError) {
-        if (countEl) countEl.textContent = '0 orders';
+        if (countEl) countEl.textContent = 'Sync error';
         return `<p class="admin-empty" style="color:#ef4444">${escapeHtml(loadError)}</p>`;
     }
 
@@ -302,6 +332,9 @@ const renderOrdersContent = () => {
     }
 
     if (groupedOrders.length === 0) {
+        if (ordersStorageMode === 'preview-cache' || ordersStorageMode === 'unconfigured') {
+            return '<p class="admin-empty">No orders in local preview storage. Connect Neon <code>DATABASE_URL</code> to view live booked orders from customers.</p>';
+        }
         return '<p class="admin-empty">No website orders booked yet. Completed and Cash-on-Delivery bookings from checkout will appear here.</p>';
     }
     if (filtered.length === 0) {
@@ -413,6 +446,8 @@ export const renderOrdersSection = () => `
             </button>
         </div>
 
+        <div id="admin-orders-storage-banner">${renderOrdersStorageBanner()}</div>
+
         <div id="admin-orders-kpi-area">${renderKpiStrip(groupOrdersByOrderId(rawOrdersCache))}</div>
 
         <div class="admin-orders-toolbar">
@@ -448,20 +483,24 @@ export const loadOrdersData = async (hubs = []) => {
     if (refreshBtn) setButtonLoadingState(refreshBtn, true);
 
     try {
-        const [orders, fetchedHubs] = await Promise.all([
-            api.fetchAdminOrders(),
+        const [ordersRes, fetchedHubs] = await Promise.all([
+            api.fetchAdminOrders({ withMeta: true }),
             hubsLookup.size > 0 ? Promise.resolve(null) : api.fetchHubs().catch(() => []),
         ]);
-        rawOrdersCache = Array.isArray(orders) ? orders : [];
+        rawOrdersCache = Array.isArray(ordersRes?.orders) ? ordersRes.orders : [];
+        if (ordersRes?.storage) ordersStorageMode = ordersRes.storage;
         if (Array.isArray(fetchedHubs) && fetchedHubs.length > 0) {
             hubsLookup = new Map(fetchedHubs.map((h) => [String(h.hubId), h.name || h.hubId]));
         }
     } catch (error) {
         console.error('Failed to load admin orders:', error);
-        loadError = 'Could not load booked orders right now. Please try refreshing.';
+        if (error?.code === 'NEON_DATABASE_NOT_CONFIGURED') ordersStorageMode = 'unconfigured';
+        loadError = formatOrdersLoadError(error);
     } finally {
         isLoading = false;
         if (refreshBtn) setButtonLoadingState(refreshBtn, false);
+        const bannerEl = document.getElementById('admin-orders-storage-banner');
+        if (bannerEl) bannerEl.innerHTML = renderOrdersStorageBanner();
         refreshOrdersUI();
     }
 };

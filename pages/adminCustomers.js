@@ -6,6 +6,36 @@ let customersCache = [];
 let searchQuery = '';
 let isLoading = false;
 let loadError = '';
+let customersStorageMode = 'unknown';
+
+export const setCustomersStorageMode = (mode) => {
+    customersStorageMode = mode || 'unknown';
+};
+
+const renderCustomersStorageBanner = () => {
+    if (customersStorageMode === 'neon') {
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Registered customers synced directly from Neon.</div>`;
+    }
+    if (customersStorageMode === 'preview-cache' || customersStorageMode === 'unconfigured') {
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Showing local preview storage only (real customers live in Neon). Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to sync live customers.</div>`;
+    }
+    return '';
+};
+
+const formatCustomersLoadError = (error) => {
+    if (error?.status === 401) {
+        return 'Admin session expired. Please log in again to load customers from Neon.';
+    }
+    if (error?.status === 404) {
+        return 'Customers endpoint (/api/user-data/customers) returned 404 on this server. Redeploy the latest Cloudflare Worker so it matches this frontend.';
+    }
+    if (error?.status === 503 || error?.code === 'NEON_DATABASE_NOT_CONFIGURED') {
+        return error.message || 'Neon PostgreSQL (DATABASE_URL) is not configured on this server.';
+    }
+    return error?.message
+        ? `Could not load customers: ${error.message}`
+        : 'Could not load customers right now. Please try refreshing.';
+};
 
 const formatCustomerDate = (value) => {
     if (!value) return '—';
@@ -101,6 +131,8 @@ const renderCustomersTable = () => {
         return '<p class="admin-empty">Loading customers...</p>';
     }
     if (loadError) {
+        const countEl = document.getElementById('admin-customers-count');
+        if (countEl) countEl.textContent = 'Sync error';
         return `<p class="admin-empty" style="color:#ef4444">${escapeHtml(loadError)}</p>`;
     }
 
@@ -113,6 +145,9 @@ const renderCustomersTable = () => {
     if (countEl) countEl.textContent = countLabel;
 
     if (customersCache.length === 0) {
+        if (customersStorageMode === 'preview-cache' || customersStorageMode === 'unconfigured') {
+            return '<p class="admin-empty">No customers in local preview storage. Connect Neon <code>DATABASE_URL</code> to view registered customers.</p>';
+        }
         return '<p class="admin-empty">No registered customers yet. Customers who verify via OTP and log in will appear here.</p>';
     }
     if (filtered.length === 0) {
@@ -179,6 +214,7 @@ export const renderCustomersSection = () => `
                 <i class="fas fa-rotate-right"></i> Refresh
             </button>
         </div>
+        <div id="admin-customers-storage-banner">${renderCustomersStorageBanner()}</div>
         <div class="admin-leads-toolbar">
             <div class="admin-leads-search">
                 <i class="fas fa-search" aria-hidden="true"></i>
@@ -196,13 +232,18 @@ export const loadCustomersData = async () => {
     if (refreshBtn) setButtonLoadingState(refreshBtn, true);
 
     try {
-        customersCache = await api.fetchAdminCustomers();
+        const res = await api.fetchAdminCustomers({ withMeta: true });
+        customersCache = Array.isArray(res?.customers) ? res.customers : [];
+        if (res?.storage) customersStorageMode = res.storage;
     } catch (error) {
         console.error('Failed to load admin customers:', error);
-        loadError = 'Could not load customers right now. Please try refreshing.';
+        if (error?.code === 'NEON_DATABASE_NOT_CONFIGURED') customersStorageMode = 'unconfigured';
+        loadError = formatCustomersLoadError(error);
     } finally {
         isLoading = false;
         if (refreshBtn) setButtonLoadingState(refreshBtn, false);
+        const bannerEl = document.getElementById('admin-customers-storage-banner');
+        if (bannerEl) bannerEl.innerHTML = renderCustomersStorageBanner();
         const area = document.getElementById('customers-table-area');
         if (area) area.innerHTML = renderCustomersTable();
     }

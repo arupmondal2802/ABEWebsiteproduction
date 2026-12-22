@@ -7,6 +7,7 @@ import * as analytics from '../analytics.js';
 import { renderMediaSlotHtml } from '../lib/ppfMediaConfig.js';
 import { normalizePpfStudioConfig } from '../lib/ppfStudioConfig.js';
 import {
+    SITE_URL,
     CATEGORY_FAQS,
     getRouteSeoConfig,
     renderBreadcrumbsHtml,
@@ -522,10 +523,18 @@ const buildPageStructureHtml = ({
         ctaBanner,
     } = studioConfig;
 
-    const activePlanKey = uiState?.activeCoveragePlan || 'front-impact';
-    const initialPlan = coveragePlans[activePlanKey] || coveragePlans['front-impact'];
-    const activeMatKey = uiState?.activeMaterialSpec || 'tpu-190';
-    const initialSpec = materialSpecs[activeMatKey] || materialSpecs['tpu-190'];
+    const planEntries = Object.keys(coveragePlans);
+    const fallbackPlanKey = planEntries[0] || 'front-impact';
+    const activePlanKey = (uiState?.activeCoveragePlan && coveragePlans[uiState.activeCoveragePlan])
+        ? uiState.activeCoveragePlan
+        : fallbackPlanKey;
+    const initialPlan = coveragePlans[activePlanKey] || coveragePlans[fallbackPlanKey];
+    const matEntries = Object.keys(materialSpecs);
+    const fallbackMatKey = matEntries[0] || 'tpu-190';
+    const activeMatKey = (uiState?.activeMaterialSpec && materialSpecs[uiState.activeMaterialSpec])
+        ? uiState.activeMaterialSpec
+        : fallbackMatKey;
+    const initialSpec = materialSpecs[activeMatKey] || materialSpecs[fallbackMatKey];
     const initialFilter = uiState?.activePkgFilter || 'all';
     const initialQuotesHtml = renderQuoteEstimatorCardsHtml(studioConfig, {
         sizeKey: initialSizeKey,
@@ -822,7 +831,12 @@ const buildPageStructureHtml = ({
                         </div>
                     </section>
 
-                    ${renderFaqSectionHtml('PPF, Ceramic & Graphene FAQs', CATEGORY_FAQS['ppf-ceramic-graphene'])}
+                    ${renderFaqSectionHtml(
+                        'PPF, Ceramic & Graphene FAQs',
+                        CATEGORY_FAQS['ppf-ceramic-graphene'],
+                        'Clear answers on TPU film thickness, graphene vs ceramic longevity, pricing by vehicle size, turnaround time, and warranty care.',
+                        { id: 'ppf-faq' }
+                    )}
                 </div>
             </section>
         </article>
@@ -1295,7 +1309,7 @@ const refreshVehicleHeaderBar = (pageContainer) => {
 
 // --- START: Client-Side Initialization & Interactivity ---
 export const initializePpfCeramicGraphenePage = async () => {
-    const seo = getRouteSeoConfig('/services/ppf-ceramic-graphene', window.location.origin);
+    const seo = getRouteSeoConfig('/services/ppf-ceramic-graphene', SITE_URL);
     updatePageMetadata(seo.title, seo.description, seo.imageUrl, seo.structuredData, seo.canonicalPath);
 
     const pageContainer = document.getElementById('ppf-ceramic-graphene-content');

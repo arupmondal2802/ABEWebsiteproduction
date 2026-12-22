@@ -7,11 +7,11 @@ import { renderServicesSection, loadServicesData, bindServicesListeners, setAdmi
 import { renderHomepageContentSection, loadHomepageContentData, bindHomepageContentListeners } from './adminHomepageContent.js';
 import { renderCarDatabaseSection, loadCarDatabaseData, bindCarDatabaseListeners, setCarDbStorageMode } from './adminCarDatabase.js';
 import { renderProductCategoriesSection, loadProductCategoriesData, bindProductCategoriesListeners } from './adminProductCategories.js';
-import { renderLeadsSection, loadLeadsData, bindLeadsListeners } from './adminLeads.js';
-import { renderOrdersSection, loadOrdersData, bindOrdersListeners } from './adminOrders.js';
-import { renderCustomersSection, loadCustomersData, bindCustomersListeners } from './adminCustomers.js';
+import { renderLeadsSection, loadLeadsData, bindLeadsListeners, setLeadsStorageMode } from './adminLeads.js';
+import { renderOrdersSection, loadOrdersData, bindOrdersListeners, setOrdersStorageMode } from './adminOrders.js';
+import { renderCustomersSection, loadCustomersData, bindCustomersListeners, setCustomersStorageMode } from './adminCustomers.js';
 import { renderTrafficSection, loadTrafficData, bindTrafficListeners } from './adminTraffic.js';
-import { renderPpfStudioSection, loadPpfStudioData, bindPpfStudioListeners } from './adminPpfStudio.js';
+import { renderPpfStudioSection, loadPpfStudioData, bindPpfStudioListeners, setPpfStudioStorageMode } from './adminPpfStudio.js';
 
 const DEFAULT_TIME_SLOTS = ['09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM', '05:00 PM', '06:00 PM'];
 const DEFAULT_HUB_COORDS = { lat: 23.4063, lon: 88.5022 }; // Krishnanagar - matches the site's existing default location
@@ -59,9 +59,11 @@ const NAV_GROUPS = [
         { id: 'customers', label: 'Customers List', icon: 'fa-users' },
         { id: 'leads', label: 'Customer Leads', icon: 'fa-user-check' },
     ] },
-    { label: 'Homepage & Studio Pages', items: [
+    { label: 'PPF, Ceramic & Graphene', items: [
+        { id: 'ppf-studio', label: 'Packages, Tiers & Coverage', icon: 'fa-shield-alt' },
+    ] },
+    { label: 'Homepage & Content', items: [
         { id: 'homepage', label: 'Reels, Testimonials & Banners', icon: 'fa-house' },
-        { id: 'ppf-studio', label: 'PPF Studio & Quote Builder', icon: 'fa-shield-alt' },
     ] },
     { label: 'Operations', items: [
         { id: 'hubs', label: 'Hubs & Outlets', icon: 'fa-map-marker-alt' },
@@ -780,15 +782,24 @@ const loadAdminData = async () => {
     const addonAvailFormArea = document.getElementById('addon-avail-form-area');
     if (addonAvailFormArea) addonAvailFormArea.innerHTML = renderAddonAvailabilityForm();
 
-    await loadProductCategoriesData();
-    await loadServicesData();
-    await loadHomepageContentData();
-    await loadPpfStudioData();
-    await loadCarDatabaseData();
-    await loadOrdersData(hubsCache);
-    await loadCustomersData();
-    await loadLeadsData();
-    await loadTrafficData();
+    // Load every admin section independently so a failure in one catalog endpoint
+    // (for example, an older Worker missing a newer route) never blocks Orders, Customers, or Leads.
+    const results = await Promise.allSettled([
+        loadProductCategoriesData(),
+        loadServicesData(),
+        loadHomepageContentData(),
+        loadPpfStudioData(),
+        loadCarDatabaseData(),
+        loadOrdersData(hubsCache),
+        loadCustomersData(),
+        loadLeadsData(),
+        loadTrafficData(),
+    ]);
+    results.forEach((r, idx) => {
+        if (r.status === 'rejected') {
+            console.error(`[Admin] Section loader #${idx} failed:`, r.reason);
+        }
+    });
 };
 
 const sectionStyle = (id) => activeSection === id ? '' : 'display:none';
@@ -1310,7 +1321,14 @@ const renderSetupView = (container) => {
         const result = await api.setupAdminPassword(pw);
         setButtonLoadingState(btn, false);
         if (result.success) {
-            if (result.storage) { setAdminStorageMode(result.storage); setCarDbStorageMode(result.storage); }
+            if (result.storage) {
+                setAdminStorageMode(result.storage);
+                setCarDbStorageMode(result.storage);
+                setPpfStudioStorageMode(result.storage);
+                setOrdersStorageMode(result.storage);
+                setCustomersStorageMode(result.storage);
+                setLeadsStorageMode(result.storage);
+            }
             renderAdminPage();
         } else {
             msg.textContent = result.message || 'Failed to save admin password.';
@@ -1349,7 +1367,14 @@ const renderLoginView = (container) => {
         const result = await api.adminLogin(pw);
         setButtonLoadingState(btn, false);
         if (result.success) {
-            if (result.storage) { setAdminStorageMode(result.storage); setCarDbStorageMode(result.storage); }
+            if (result.storage) {
+                setAdminStorageMode(result.storage);
+                setCarDbStorageMode(result.storage);
+                setPpfStudioStorageMode(result.storage);
+                setOrdersStorageMode(result.storage);
+                setCustomersStorageMode(result.storage);
+                setLeadsStorageMode(result.storage);
+            }
             renderAdminPage();
         } else {
             msg.textContent = result.message || 'Incorrect password.';
@@ -1384,8 +1409,13 @@ export const renderAdminPage = async () => {
     // Ask the server for current session status + configured DB storage backend.
     const status = await api.adminCheckSessionStatus();
     isDevManagerEligible = Boolean(status.devManagerEligible);
-    setAdminStorageMode(status.storage || 'unknown');
-    setCarDbStorageMode(status.storage || 'unknown');
+    const storageMode = status.storage || 'unknown';
+    setAdminStorageMode(storageMode);
+    setCarDbStorageMode(storageMode);
+    setPpfStudioStorageMode(storageMode);
+    setOrdersStorageMode(storageMode);
+    setCustomersStorageMode(storageMode);
+    setLeadsStorageMode(storageMode);
 
     if (status.authenticated) {
         renderDashboard(container);

@@ -1367,13 +1367,31 @@ app.post('/api/user-data/enquiries', async (req, res) => {
     }
 });
 
-const RZP_KEY_ID     = process.env.RAZORPAY_KEY_ID     || '';
-const RZP_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
+const cleanRazorpaySecret = (val) => String(val || '').trim().replace(/^["']|["']$/g, '').trim();
+const getRazorpayMode = (keyId) => (keyId.startsWith('rzp_live_') ? 'live' : 'test');
+
+app.get('/api/razorpay/config', (req, res) => {
+    const keyId = cleanRazorpaySecret(process.env.RAZORPAY_KEY_ID);
+    const keySecret = cleanRazorpaySecret(process.env.RAZORPAY_KEY_SECRET);
+    if (!keyId || !keySecret) {
+        return res.status(500).json({ success: false, error: 'Payment gateway is not configured.' });
+    }
+    return res.json({ success: true, keyId, mode: getRazorpayMode(keyId) });
+});
 
 app.post('/api/razorpay/create-order', async (req, res) => {
     try {
-        const { amount, receipt } = req.body;
-        const auth = Buffer.from(`${RZP_KEY_ID}:${RZP_KEY_SECRET}`).toString('base64');
+        const keyId = cleanRazorpaySecret(process.env.RAZORPAY_KEY_ID);
+        const keySecret = cleanRazorpaySecret(process.env.RAZORPAY_KEY_SECRET);
+        if (!keyId || !keySecret) {
+            return res.status(500).json({ success: false, error: 'Payment gateway is not configured.' });
+        }
+        const amount = Number(req.body?.amount);
+        const receipt = String(req.body?.receipt || `ABE-${Date.now()}`).trim().slice(0, 40);
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return res.status(400).json({ success: false, error: 'A valid amount is required.' });
+        }
+        const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
         const response = await fetch('https://api.razorpay.com/v1/orders', {
             method: 'POST',
             headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
@@ -1381,7 +1399,7 @@ app.post('/api/razorpay/create-order', async (req, res) => {
         });
         const order = await response.json();
         if (!response.ok) throw new Error(order.error?.description || 'Razorpay order creation failed');
-        res.json({ success: true, order });
+        res.json({ success: true, order, keyId, mode: getRazorpayMode(keyId) });
     } catch (err) {
         console.error('[Razorpay]', err.message);
         res.status(500).json({ success: false, error: err.message });
@@ -1390,12 +1408,22 @@ app.post('/api/razorpay/create-order', async (req, res) => {
 
 app.post('/api/razorpay/verify-payment', async (req, res) => {
     try {
-        const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-        const { createHmac } = await import('node:crypto');
-        const expected = createHmac('sha256', RZP_KEY_SECRET)
+        const keySecret = cleanRazorpaySecret(process.env.RAZORPAY_KEY_SECRET);
+        if (!keySecret) {
+            return res.status(500).json({ success: false, error: 'Payment gateway is not configured.' });
+        }
+        const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
+        if (!razorpay_order_id || !razorpay_payment_id || typeof razorpay_signature !== 'string' || !/^[0-9a-f]+$/i.test(razorpay_signature)) {
+            return res.json({ success: true, verified: false });
+        }
+        const { createHmac, timingSafeEqual } = await import('node:crypto');
+        const expectedHex = createHmac('sha256', keySecret)
             .update(`${razorpay_order_id}|${razorpay_payment_id}`)
             .digest('hex');
-        res.json({ success: true, verified: expected === razorpay_signature });
+        const a = Buffer.from(expectedHex, 'hex');
+        const b = Buffer.from(razorpay_signature, 'hex');
+        const verified = a.length === b.length && timingSafeEqual(a, b);
+        res.json({ success: true, verified });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

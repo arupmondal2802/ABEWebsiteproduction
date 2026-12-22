@@ -733,7 +733,7 @@ const bulkSaveCarDatabase = async (request, env) => {
 
 const getPpfStudioConfig = async (env) => {
   if (!env?.DATABASE_URL) {
-    return ok({ config: normalizePpfStudioConfig(null), isCustom: false, updatedAt: null, storage: 'default' });
+    return ok({ config: normalizePpfStudioConfig(null), isCustom: false, updatedAt: null, storage: 'unconfigured' });
   }
   try {
     const rows = await db(env).select().from(schema.siteConfigs).where(eq(schema.siteConfigs.key, PPF_STUDIO_CONFIG_KEY));
@@ -747,13 +747,13 @@ const getPpfStudioConfig = async (env) => {
   } catch (err) {
     // Gracefully return defaults if site_configs table migration hasn't run yet
     console.warn('[ppf-studio-config] Fallback to defaults:', err?.message || err);
-    return ok({ config: normalizePpfStudioConfig(null), isCustom: false, updatedAt: null, storage: 'default' });
+    return ok({ config: normalizePpfStudioConfig(null), isCustom: false, updatedAt: null, storage: 'neon' });
   }
 };
 
 const savePpfStudioConfig = async (request, env) => {
   if (!env?.DATABASE_URL) {
-    return json({ status: 'error', message: 'DATABASE_URL is not configured on the server.' }, 503);
+    return json({ status: 'error', code: 'NEON_DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL is not configured on the server.' }, 503);
   }
   let body;
   try {
@@ -781,7 +781,7 @@ const savePpfStudioConfig = async (request, env) => {
       set: { value: normalized, updatedAt: now },
     });
   return ok({
-    message: 'PPF Studio configuration saved successfully.',
+    message: 'PPF, Ceramic & Graphene configuration saved permanently in Neon PostgreSQL.',
     config: normalized,
     isCustom: true,
     updatedAt: now.toISOString(),
@@ -791,13 +791,13 @@ const savePpfStudioConfig = async (request, env) => {
 
 const deletePpfStudioConfig = async (request, env) => {
   if (!env?.DATABASE_URL) {
-    return json({ status: 'error', message: 'DATABASE_URL is not configured on the server.' }, 503);
+    return json({ status: 'error', code: 'NEON_DATABASE_NOT_CONFIGURED', message: 'DATABASE_URL is not configured on the server.' }, 503);
   }
   try {
     await db(env).delete(schema.siteConfigs).where(eq(schema.siteConfigs.key, PPF_STUDIO_CONFIG_KEY));
   } catch (_) {}
   return ok({
-    message: 'PPF Studio configuration reset to defaults.',
+    message: 'PPF, Ceramic & Graphene configuration reset to defaults in Neon PostgreSQL.',
     config: normalizePpfStudioConfig(null),
     isCustom: false,
     updatedAt: null,

@@ -6,6 +6,36 @@ let leadsCache = [];
 let searchQuery = '';
 let isLoading = false;
 let loadError = '';
+let leadsStorageMode = 'unknown';
+
+export const setLeadsStorageMode = (mode) => {
+    leadsStorageMode = mode || 'unknown';
+};
+
+const renderLeadsStorageBanner = () => {
+    if (leadsStorageMode === 'neon') {
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Customer leads synced directly from Neon.</div>`;
+    }
+    if (leadsStorageMode === 'preview-cache' || leadsStorageMode === 'unconfigured') {
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Showing local preview storage only (real customer leads live in Neon). Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to sync live leads.</div>`;
+    }
+    return '';
+};
+
+const formatLeadsLoadError = (error) => {
+    if (error?.status === 401) {
+        return 'Admin session expired. Please log in again to load customer leads from Neon.';
+    }
+    if (error?.status === 404) {
+        return 'Leads endpoint (/api/user-data/enquiries) returned 404 on this server. Redeploy the latest Cloudflare Worker so it matches this frontend.';
+    }
+    if (error?.status === 503 || error?.code === 'NEON_DATABASE_NOT_CONFIGURED') {
+        return error.message || 'Neon PostgreSQL (DATABASE_URL) is not configured on this server.';
+    }
+    return error?.message
+        ? `Could not load customer leads: ${error.message}`
+        : 'Could not load leads right now. Please try refreshing.';
+};
 
 const formatLeadDate = (value) => {
     if (!value) return '—';
@@ -35,6 +65,8 @@ const renderLeadsTable = () => {
         return '<p class="admin-empty">Loading leads...</p>';
     }
     if (loadError) {
+        const countEl = document.getElementById('admin-leads-count');
+        if (countEl) countEl.textContent = 'Sync error';
         return `<p class="admin-empty" style="color:#ef4444">${escapeHtml(loadError)}</p>`;
     }
 
@@ -47,6 +79,9 @@ const renderLeadsTable = () => {
     if (countEl) countEl.textContent = countLabel;
 
     if (leadsCache.length === 0) {
+        if (leadsStorageMode === 'preview-cache' || leadsStorageMode === 'unconfigured') {
+            return '<p class="admin-empty">No leads in local preview storage. Connect Neon <code>DATABASE_URL</code> to view live customer leads and enquiries.</p>';
+        }
         return '<p class="admin-empty">No customer leads yet. "Get Prices" submissions and general enquiries will appear here.</p>';
     }
     if (filtered.length === 0) {
@@ -118,6 +153,7 @@ export const renderLeadsSection = () => `
                 <i class="fas fa-rotate-right"></i> Refresh
             </button>
         </div>
+        <div id="admin-leads-storage-banner">${renderLeadsStorageBanner()}</div>
         <div class="admin-leads-toolbar">
             <div class="admin-leads-search">
                 <i class="fas fa-search" aria-hidden="true"></i>
@@ -135,13 +171,18 @@ export const loadLeadsData = async () => {
     if (refreshBtn) setButtonLoadingState(refreshBtn, true);
 
     try {
-        leadsCache = await api.fetchEnquiries();
+        const res = await api.fetchEnquiries({ withMeta: true });
+        leadsCache = Array.isArray(res?.enquiries) ? res.enquiries : [];
+        if (res?.storage) leadsStorageMode = res.storage;
     } catch (error) {
         console.error('Failed to load admin leads:', error);
-        loadError = 'Could not load leads right now. Please try refreshing.';
+        if (error?.code === 'NEON_DATABASE_NOT_CONFIGURED') leadsStorageMode = 'unconfigured';
+        loadError = formatLeadsLoadError(error);
     } finally {
         isLoading = false;
         if (refreshBtn) setButtonLoadingState(refreshBtn, false);
+        const bannerEl = document.getElementById('admin-leads-storage-banner');
+        if (bannerEl) bannerEl.innerHTML = renderLeadsStorageBanner();
         const area = document.getElementById('leads-table-area');
         if (area) area.innerHTML = renderLeadsTable();
     }

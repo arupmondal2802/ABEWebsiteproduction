@@ -1,5 +1,5 @@
 import { eq, and, ne, desc, gte, inArray, sql as rawSql } from 'drizzle-orm';
-import { db, withTransaction, schema } from '../db.js';
+import { db, withTransaction, schema, getWorkerDatabaseUrl } from '../db.js';
 import { requireAdminSession, requireCustomerSession } from '../auth.js';
 import { sanitizePageVisitPayload, aggregateTrafficMetrics } from '../../lib/trafficAnalytics.js';
 import { forwardLeadToCrm, formatLeadPrice } from '../../lib/crmWebhook.js';
@@ -9,6 +9,15 @@ const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const ok = (data = {}) => json({ status: 'success', ...data });
 const notFound = () => json({ status: 'error', message: 'Not found.' }, 404);
+const neonNotConfigured = () =>
+  json(
+    {
+      status: 'error',
+      code: 'NEON_DATABASE_NOT_CONFIGURED',
+      message: 'Neon PostgreSQL (DATABASE_URL) is not configured on this server.',
+    },
+    503
+  );
 
 const withAdmin = (handler) => async (request, env, ...args) => {
   const { error } = await requireAdminSession(request, env);
@@ -406,6 +415,7 @@ const saveProfile = async (request, env, session) => {
 };
 
 const getCustomers = async (env) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensureUsersGarageCarsColumn(env);
   const database = db(env);
   const [userRows, addressRows, orderCountsRows] = await Promise.all([
@@ -442,12 +452,13 @@ const getCustomers = async (env) => {
     };
   });
 
-  return ok({ customers });
+  return ok({ customers, storage: 'neon' });
 };
 
 // ---- Orders ----
 
 const saveOrders = async (request, env, session) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   const items = await request.json();
   if (!Array.isArray(items) || items.length === 0) return ok({ message: 'No orders to save.' });
 
@@ -543,8 +554,9 @@ const ALLOWED_ORDER_STATUSES = [
 ];
 
 const getOrders = async (env) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   const rows = await db(env).select().from(schema.orders).orderBy(desc(schema.orders.orderDate), desc(schema.orders.id)).limit(1000);
-  return ok({ orders: rows.map(orderRowToOrder) });
+  return ok({ orders: rows.map(orderRowToOrder), storage: 'neon' });
 };
 
 const updateOrderStatus = async (request, env, orderId) => {
@@ -570,6 +582,19 @@ const ensureEnquiriesColumns = async (env) => {
   if (enquiriesColumnsEnsured) return;
   try {
     const database = db(env);
+    await database.execute(rawSql`
+      CREATE TABLE IF NOT EXISTS "enquiries" (
+        "id" bigserial PRIMARY KEY NOT NULL,
+        "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+        "name" text NOT NULL,
+        "mobile" text NOT NULL,
+        "car" text,
+        "address" text,
+        "service" text,
+        "price" text,
+        "status" text DEFAULT 'Verified' NOT NULL
+      )
+    `);
     await database.execute(rawSql`ALTER TABLE "enquiries" ADD COLUMN IF NOT EXISTS "price" text`);
     await database.execute(rawSql`ALTER TABLE "enquiries" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'Verified' NOT NULL`);
     enquiriesColumnsEnsured = true;
@@ -579,12 +604,14 @@ const ensureEnquiriesColumns = async (env) => {
 };
 
 const getEnquiries = async (env) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensureEnquiriesColumns(env);
-  const rows = await db(env).select().from(schema.enquiries).orderBy(desc(schema.enquiries.createdAt)).limit(500);
-  return ok({ enquiries: rows });
+  const rows = await db(env).select().from(schema.enquiries).orderBy(desc(schema.enquiries.createdAt), desc(schema.enquiries.id)).limit(500);
+  return ok({ enquiries: rows, storage: 'neon' });
 };
 
 const saveEnquiry = async (request, env) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensureEnquiriesColumns(env);
   const body = await request.json();
   const name = String(body.name || '').trim().slice(0, 200);
@@ -694,6 +721,7 @@ const recordTrafficVisit = async (request, env) => {
 };
 
 const getTrafficAnalytics = async (env, url) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensurePageVisitsTable(env);
   const daysParam = url.searchParams.get('days') || '30';
   const channelParam = url.searchParams.get('channel') || 'all';
@@ -710,7 +738,7 @@ const getTrafficAnalytics = async (env, url) => {
 
   const rows = await query.orderBy(desc(schema.pageVisits.visitedAt)).limit(25000);
   const analytics = aggregateTrafficMetrics(rows, { days: daysParam, channel: channelParam });
-  return ok({ ...analytics, days: daysParam, channel: channelParam });
+  return ok({ ...analytics, days: daysParam, channel: channelParam, storage: 'neon' });
 };
 
 // ---- Router ----

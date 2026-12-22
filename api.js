@@ -114,15 +114,26 @@ const apiWrite = async (method, path, payload, loadingMessage, { suppressErrorTo
     const result = await response.json().catch(() => ({}));
     if (response.status === 401) handleSessionExpired();
     if (!response.ok || (result.status !== 'success' && result.status !== 'notFound')) {
-      throw new Error(result.message || `Server responded with ${response.status}`);
+      const errMsg = result.message || `Server responded with ${response.status}`;
+      if (!suppressErrorToast) {
+        showNotification(`Failed to save data: ${errMsg}`, 'error');
+      }
+      return {
+        success: false,
+        data: null,
+        errorCode: result.code || null,
+        message: errMsg,
+        status: response.status,
+      };
     }
     return { success: true, data: result };
   } catch (error) {
     console.error(`Error on ${method} ${path}:`, error);
+    const errMsg = error instanceof Error ? error.message : String(error);
     if (!suppressErrorToast) {
-      showNotification(`Failed to save data: ${error instanceof Error ? error.message : String(error)}`, 'error');
+      showNotification(`Failed to save data: ${errMsg}`, 'error');
     }
-    return { success: false, data: null };
+    return { success: false, data: null, errorCode: null, message: errMsg };
   } finally {
     if (loadingMessage) showLoadingOverlay(false);
   }
@@ -178,14 +189,22 @@ export const saveNewOrder = async (orders) => {
   return result.success ? orders : null;
 };
 
-export const fetchAdminOrders = async () => {
+const buildFetchError = (response, data, fallbackMessage) => {
+  const err = new Error(data?.message || fallbackMessage || `Server responded with ${response.status}`);
+  err.status = response.status;
+  err.code = data?.code || '';
+  return err;
+};
+
+export const fetchAdminOrders = async ({ withMeta = false } = {}) => {
   const response = await fetch('/api/user-data/orders', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) handleSessionExpired();
   if (!response.ok || data.status !== 'success') {
-    throw new Error(data.message || `Server responded with ${response.status}`);
+    throw buildFetchError(response, data, `Server responded with ${response.status}`);
   }
-  return data.orders || [];
+  const orders = data.orders || [];
+  return withMeta ? { orders, storage: data.storage || '' } : orders;
 };
 
 export const updateOrderStatus = async (orderId, status) => {
@@ -220,22 +239,26 @@ export const saveEnquiry = async (enquiryData, { silent = false, returnDetails =
   return returnDetails ? result : result.success;
 };
 
-export const fetchEnquiries = async () => {
+export const fetchEnquiries = async ({ withMeta = false } = {}) => {
   const response = await fetch('/api/user-data/enquiries', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
-  if (!response.ok) throw new Error(`Server responded with ${response.status}`);
-  const data = await response.json();
-  if (data.status !== 'success') throw new Error(data.message || 'Failed to load leads.');
-  return data.enquiries || [];
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) handleSessionExpired();
+  if (!response.ok || data.status !== 'success') {
+    throw buildFetchError(response, data, `Server responded with ${response.status}`);
+  }
+  const enquiries = data.enquiries || [];
+  return withMeta ? { enquiries, storage: data.storage || '' } : enquiries;
 };
 
-export const fetchAdminCustomers = async () => {
+export const fetchAdminCustomers = async ({ withMeta = false } = {}) => {
   const response = await fetch('/api/user-data/customers', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) handleSessionExpired();
   if (!response.ok || data.status !== 'success') {
-    throw new Error(data.message || `Server responded with ${response.status}`);
+    throw buildFetchError(response, data, `Server responded with ${response.status}`);
   }
-  return data.customers || [];
+  const customers = data.customers || [];
+  return withMeta ? { customers, storage: data.storage || '' } : customers;
 };
 
 export const trackPageVisit = (payload) => {
@@ -551,6 +574,24 @@ export const bulkSaveServices = async (services, onProgress) => {
 export const deleteService = async (id) => {
   const result = await apiWrite('DELETE', `/api/content/services/${encodeURIComponent(id)}`, undefined, 'Deleting service...');
   return result.success;
+};
+
+export const savePpfPackage = async (serviceData) => {
+  return apiWrite(
+    'PUT',
+    `/api/content/services/${encodeURIComponent(serviceData.id)}?requireNeon=1`,
+    serviceData,
+    'Saving protection package to Neon...'
+  );
+};
+
+export const deletePpfPackage = async (id) => {
+  return apiWrite(
+    'DELETE',
+    `/api/content/services/${encodeURIComponent(id)}?requireNeon=1`,
+    undefined,
+    'Deleting protection package from Neon...'
+  );
 };
 
 export const saveReel = async (reelData) => {

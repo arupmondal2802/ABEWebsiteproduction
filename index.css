@@ -8846,4 +8846,106 @@ body[data-theme="dark"] .enquiry-whatsapp-btn {
     }
 }
 
+.admin-ppf-stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.admin-ppf-stat {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.admin-ppf-stat strong {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.2;
+}
+
+.admin-ppf-stat span {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.admin-ppf-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.admin-ppf-filter-row .admin-btn-sm.active {
+    background: var(--brand-primary);
+    border-color: var(--brand-primary);
+    color: #FFFFFF;
+}
+
+.admin-ppf-cell-sub {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+}
+
+.admin-ppf-key-hint {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.admin-ppf-six-price-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.admin-ppf-coverage-layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.admin-ppf-coverage-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
+}
+
+.admin-ppf-mini-svg {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid var(--border-secondary);
+}
+
+.admin-ppf-panel-checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+}
+
+@media (max-width: 900px) {
+    .admin-ppf-stats-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .admin-ppf-six-price-grid,
+    .admin-ppf-coverage-layout {
+        grid-template-columns: 1fr;
+    }
+    .admin-ppf-mini-svg {
+        max-width: 280px;
+    }
+}
+
+
 

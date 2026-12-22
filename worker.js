@@ -14,6 +14,7 @@ import {
   PRIVATE_NOINDEX_PREFIXES,
   getRouteSeoConfig,
   buildServiceDetailSeo,
+  serializeJsonLd,
 } from './lib/seo.js';
 
 function withSecurityHeaders(response) {
@@ -177,7 +178,7 @@ async function rewriteHtmlWithSeo(response, url, env) {
 
   const seo = await resolveRouteSeo(url, env);
   const canonicalHref = `${SITE_URL}${seo.canonicalPath === '/' ? '/' : seo.canonicalPath}`;
-  const jsonLdString = seo.structuredData ? JSON.stringify(seo.structuredData).replace(/</g, '\\u003c') : '';
+  const jsonLdString = seo.structuredData ? serializeJsonLd(seo.structuredData) : '';
 
   return new Rewriter()
     .on('title', {

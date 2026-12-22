@@ -10,11 +10,11 @@ import { validateServicingMinOrder } from '../lib/cartRules.js';
 import * as analytics from '../analytics.js';
 import { getUserCars } from './myCars.js';
 
-const getRazorpayKeyId = () => {
+const getBuildRazorpayKeyId = () => {
     if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_RAZORPAY_KEY_ID) {
-        return import.meta.env.VITE_RAZORPAY_KEY_ID;
+        return String(import.meta.env.VITE_RAZORPAY_KEY_ID).trim();
     }
-    return 'rzp_test_SvGFnGI80LT2fm';
+    return '';
 };
 
 const loadRazorpayScript = () => new Promise((resolve, reject) => {
@@ -342,23 +342,34 @@ const placeOrder = async (e) => {
             const finalTotal = getFinalTotal();
             const orderId = `ABE-${Date.now()}`;
 
-            // 1. Create Razorpay order on backend
+            // 1. Create Razorpay order on backend (also returns the active public keyId matching server secrets)
             const res = await fetch('/api/razorpay/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ amount: finalTotal, receipt: orderId }),
             });
-            const { success, order, error } = await res.json();
-            if (!success) throw new Error(error || 'Could not create payment order.');
+            const orderPayload = await res.json().catch(() => ({}));
+            if (!res.ok || !orderPayload?.success || !orderPayload?.order?.id) {
+                throw new Error(orderPayload?.error || 'Could not create payment order.');
+            }
+            const { order } = orderPayload;
+
+            const activeKeyId = String(orderPayload.keyId || getBuildRazorpayKeyId()).trim();
+            if (!activeKeyId) {
+                throw new Error('Payment gateway key is not configured on the server. Please redeploy the backend or contact support.');
+            }
+            if (activeKeyId.startsWith('rzp_test_') && orderPayload.mode === 'live') {
+                throw new Error('Payment key mismatch: server is in Live mode while frontend received a Test key.');
+            }
 
             // 2. Load Razorpay checkout script
             await loadRazorpayScript();
 
             // 3. Open Razorpay checkout
             const rzp = new window.Razorpay({
-                key: getRazorpayKeyId(),
+                key: activeKeyId,
                 amount: order.amount,
-                currency: 'INR',
+                currency: order.currency || 'INR',
                 name: 'A Big Engine',
                 description: 'Doorstep Car Service',
                 image: 'https://pub-d1d6c35dc7024f819f155246a42ea32b.r2.dev/Website%20Assets/logo/bigengine%203.png',
@@ -370,18 +381,23 @@ const placeOrder = async (e) => {
                 notes: { orderId },
                 theme: { color: '#010350' },
                 handler: async (response) => {
-                    // 4. Verify signature on backend
-                    const verifyRes = await fetch('/api/razorpay/verify-payment', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(response),
-                    });
-                    const { verified } = await verifyRes.json();
-                    if (verified) {
-                        const items = buildOrderItems(orderId, 'Pay Online', response.razorpay_payment_id);
-                        await confirmAndNavigate(button, items);
-                    } else {
-                        showNotification('Payment verification failed. Contact support.', 'error');
+                    try {
+                        // 4. Verify signature on backend
+                        const verifyRes = await fetch('/api/razorpay/verify-payment', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(response),
+                        });
+                        const verifyData = await verifyRes.json().catch(() => ({}));
+                        if (verifyRes.ok && verifyData?.verified) {
+                            const items = buildOrderItems(orderId, 'Pay Online', response.razorpay_payment_id);
+                            await confirmAndNavigate(button, items);
+                        } else {
+                            showNotification(verifyData?.error || 'Payment verification failed. Contact support.', 'error');
+                            setButtonLoadingState(button, false);
+                        }
+                    } catch {
+                        showNotification('Could not verify payment. Please contact support with your payment ID.', 'error');
                         setButtonLoadingState(button, false);
                     }
                 },
@@ -391,6 +407,11 @@ const placeOrder = async (e) => {
                         setButtonLoadingState(button, false);
                     }
                 }
+            });
+            rzp.on('payment.failed', (failure) => {
+                const desc = failure?.error?.description || 'Payment failed. Please try again.';
+                showNotification(desc, 'error', 5000);
+                setButtonLoadingState(button, false);
             });
             rzp.open();
         } catch (err) {

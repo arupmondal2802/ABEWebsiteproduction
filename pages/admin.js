@@ -130,6 +130,14 @@ const switchSection = (sectionId) => {
             segmentSelect.value = PRODUCTS_SEGMENT;
             segmentSelect.dispatchEvent(new Event('change', { bubbles: true }));
         }
+    } else if (sectionId === 'orders') {
+        loadOrdersData(hubsCache);
+    } else if (sectionId === 'customers') {
+        loadCustomersData();
+    } else if (sectionId === 'leads') {
+        loadLeadsData();
+    } else if (sectionId === 'traffic') {
+        loadTrafficData();
     }
 };
 

@@ -7,6 +7,12 @@ let searchQuery = '';
 let isLoading = false;
 let loadError = '';
 let leadsStorageMode = 'unknown';
+let lastSyncedAt = null;
+
+const formatLastSynced = () => {
+    if (!lastSyncedAt) return '';
+    return ` · Last synced ${lastSyncedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+};
 
 export const setLeadsStorageMode = (mode) => {
     leadsStorageMode = mode || 'unknown';
@@ -14,10 +20,10 @@ export const setLeadsStorageMode = (mode) => {
 
 const renderLeadsStorageBanner = () => {
     if (leadsStorageMode === 'neon') {
-        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Customer leads synced directly from Neon.</div>`;
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Customer leads synced directly from Neon${formatLastSynced()}.</div>`;
     }
     if (leadsStorageMode === 'preview-cache' || leadsStorageMode === 'unconfigured') {
-        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Showing local preview storage only (real customer leads live in Neon). Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to sync live leads.</div>`;
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected on this server (<code>DATABASE_URL</code> missing here — Cloudflare Worker secrets are separate from AI Studio preview secrets). Add <code>DATABASE_URL</code> in this environment's Secrets to sync live leads, or redeploy your updated app to Cloudflare to view them on <code>abigengine.in</code>.</div>`;
     }
     return '';
 };
@@ -174,6 +180,7 @@ export const loadLeadsData = async () => {
         const res = await api.fetchEnquiries({ withMeta: true });
         leadsCache = Array.isArray(res?.enquiries) ? res.enquiries : [];
         if (res?.storage) leadsStorageMode = res.storage;
+        lastSyncedAt = new Date();
     } catch (error) {
         console.error('Failed to load admin leads:', error);
         if (error?.code === 'NEON_DATABASE_NOT_CONFIGURED') leadsStorageMode = 'unconfigured';

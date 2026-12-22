@@ -1143,17 +1143,25 @@ app.get('/api/user-data/orders', requireExpressAdmin, async (req, res) => {
 
 app.post('/api/user-data/orders', async (req, res) => {
     try {
+        const dbUrl = getConfiguredDatabaseUrl();
+        const verifiedCustomer = getVerifiedCustomerFromHeaders(req.headers);
+        if (dbUrl && !verifiedCustomer?.mobile) {
+            return res.status(401).json({ status: 'error', message: 'Login required to place an order.' });
+        }
         const rawItems = Array.isArray(req.body) ? req.body : [req.body];
         const filteredRaw = rawItems.filter(Boolean);
+        const batchOrderId = String(filteredRaw.find((r) => r?.orderId)?.orderId || `ABE-${Date.now()}`).trim();
         const items = filteredRaw.map((raw) => ({
-            orderId: String(raw.orderId || `ABE-${Date.now()}`).trim(),
-            userId: String(raw.userId || raw.userMobile || '').replace(/\D/g, '').slice(-10),
+            orderId: String(raw.orderId || batchOrderId).trim() || batchOrderId,
+            userId: verifiedCustomer?.mobile || String(raw.userId || raw.userMobile || '').replace(/\D/g, '').slice(-10),
             userName: String(raw.userName || '').trim(),
             orderDate: raw.orderDate || new Date().toISOString(),
             totalAmount: Number(raw.totalAmount) || 0,
             paymentMethod: String(raw.paymentMethod || '').trim(),
             razorpayPaymentId: String(raw.razorpayPaymentId || '').trim(),
-            status: String(raw.status || 'Placed').trim() || 'Placed',
+            status: ALLOWED_ORDER_STATUSES.includes(String(raw.status || '').trim())
+                ? String(raw.status).trim()
+                : (raw.paymentMethod === 'Pay Online' ? 'Paid' : 'Placed'),
             shippingAddress: String(raw.shippingAddress || '').trim(),
             serviceTypes: String(raw.serviceTypes || '').trim(),
             itemName: String(raw.itemName || '').trim(),
@@ -1183,7 +1191,6 @@ app.post('/api/user-data/orders', async (req, res) => {
         if (items.length === 0) {
             return res.status(400).json({ status: 'error', message: 'Order payload must include at least one item.' });
         }
-        const dbUrl = getConfiguredDatabaseUrl();
         const catalogServices = dbUrl
             ? await fetchAllServicesFromNeon(dbUrl).catch(() => [])
             : await (async () => {
@@ -1279,7 +1286,7 @@ app.get('/api/user-data/profile', async (req, res) => {
 app.put('/api/user-data/profile', async (req, res) => {
     try {
         const mobile = extractExpressCustomerMobile(req);
-        if (!mobile) return res.status(400).json({ status: 'error', message: 'Valid customer mobile is required.' });
+        if (!mobile) return res.status(401).json({ status: 'error', message: 'Login required.' });
         const dbUrl = getConfiguredDatabaseUrl();
         if (dbUrl) {
             await upsertUserProfileInNeon(dbUrl, mobile, req.body || {});

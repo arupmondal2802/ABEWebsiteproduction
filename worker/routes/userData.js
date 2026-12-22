@@ -61,11 +61,23 @@ const hubRowToHub = (row) => ({
   chargePerKm: row.chargePerKm,
 });
 
+const normalizeIsoDateOrNull = (val) => {
+  if (!val) return null;
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.toISOString().slice(0, 10);
+  const s = String(val).trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  const parsed = new Date(s);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+};
+
 const orderRowToOrder = (row) => ({
+  id: row.id !== undefined && row.id !== null ? Number(row.id) : undefined,
   orderId: row.orderId,
   userId: row.userMobile,
   userName: row.userName,
-  orderDate: row.orderDate,
+  orderDate: row.orderDate instanceof Date ? row.orderDate.toISOString() : row.orderDate,
   totalAmount: Number(row.totalAmount),
   paymentMethod: row.paymentMethod,
   razorpayPaymentId: row.razorpayPaymentId,
@@ -75,7 +87,9 @@ const orderRowToOrder = (row) => ({
   itemName: row.itemName,
   itemThumbnailSrc: row.itemThumbnailSrc,
   itemQuantity: row.itemQuantity,
-  bookingDate: row.bookingDate,
+  bookingDate: row.bookingDate instanceof Date
+    ? row.bookingDate.toISOString().slice(0, 10)
+    : (row.bookingDate || ''),
   bookingTime: row.bookingTime,
   itemPrice: Number(row.itemPrice),
   itemAddons: row.itemAddons,
@@ -507,39 +521,52 @@ const saveOrders = async (request, env, session) => {
       }
 
       // Safety net: the FK requires the user row to exist even if a profile save raced with this call.
-      await tx.insert(schema.users).values({ mobile: session.mobile }).onConflictDoNothing();
+      const sampleName = String(items.find((i) => i.userName)?.userName || '').trim();
+      const nameParts = sampleName ? sampleName.split(/\s+/) : [];
+      const firstName = nameParts[0] || '';
+      const lastName = nameParts.slice(1).join(' ');
+      await tx.insert(schema.users).values({ mobile: session.mobile, firstName, lastName }).onConflictDoNothing();
 
-      await tx.insert(schema.orders).values(items.map((item) => ({
-        orderId: item.orderId,
-        userMobile: session.mobile,
-        userName: item.userName || '',
-        totalAmount: String(item.totalAmount || 0),
-        paymentMethod: item.paymentMethod || '',
-        razorpayPaymentId: item.razorpayPaymentId || '',
-        status: item.status || 'Placed',
-        shippingAddress: item.shippingAddress || '',
-        serviceTypes: item.serviceTypes || '',
-        itemName: item.itemName || '',
-        itemThumbnailSrc: item.itemThumbnailSrc || '',
-        itemQuantity: item.itemQuantity || 1,
-        bookingDate: item.bookingDate || null,
-        bookingTime: item.bookingTime || null,
-        itemPrice: String(item.itemPrice || 0),
-        itemAddons: parseJsonArray(item.itemAddons),
-        carAtOrderBrand: item.car_brand || '',
-        carAtOrderModel: item.car_model || '',
-        carAtOrderVersion: item.car_version || '',
-        carAtOrderTag: item.car_tag || '',
-        carAtOrderRegNo: item.car_reg_no || '',
-        carAtOrderColour: item.car_colour || '',
-        hubId: item.hubId || null,
-      })));
+      const batchOrderId = String(items.find((i) => i.orderId)?.orderId || `ABE-${Date.now()}`).trim();
+      await tx.insert(schema.orders).values(items.map((item) => {
+        const rawStatus = String(item.status || '').trim();
+        const status = ALLOWED_ORDER_STATUSES.includes(rawStatus)
+          ? rawStatus
+          : (item.paymentMethod === 'Pay Online' ? 'Paid' : 'Placed');
+        const hubId = item.hubId && String(item.hubId).trim() ? String(item.hubId).trim() : null;
+        const bookingTime = item.bookingTime && String(item.bookingTime).trim() ? String(item.bookingTime).trim() : null;
+        return {
+          orderId: String(item.orderId || batchOrderId).trim() || batchOrderId,
+          userMobile: session.mobile,
+          userName: item.userName || '',
+          totalAmount: String(Number(item.totalAmount) || 0),
+          paymentMethod: item.paymentMethod || '',
+          razorpayPaymentId: item.razorpayPaymentId || '',
+          status,
+          shippingAddress: item.shippingAddress || '',
+          serviceTypes: item.serviceTypes || '',
+          itemName: item.itemName || '',
+          itemThumbnailSrc: item.itemThumbnailSrc || '',
+          itemQuantity: Math.max(1, Number(item.itemQuantity) || 1),
+          bookingDate: normalizeIsoDateOrNull(item.bookingDate),
+          bookingTime,
+          itemPrice: String(Number(item.itemPrice) || 0),
+          itemAddons: parseJsonArray(item.itemAddons),
+          carAtOrderBrand: item.car_brand || '',
+          carAtOrderModel: item.car_model || '',
+          carAtOrderVersion: item.car_version || '',
+          carAtOrderTag: item.car_tag || '',
+          carAtOrderRegNo: item.car_reg_no || '',
+          carAtOrderColour: item.car_colour || '',
+          hubId,
+        };
+      }));
     });
   } catch (err) {
     return json({ status: 'error', message: err.message || 'Failed to save orders.' }, 409);
   }
 
-  return ok({ message: 'Orders saved successfully.' });
+  return ok({ message: 'Orders saved successfully.', storage: 'neon' });
 };
 
 const ALLOWED_ORDER_STATUSES = [
@@ -560,6 +587,7 @@ const getOrders = async (env) => {
 };
 
 const updateOrderStatus = async (request, env, orderId) => {
+  if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   const body = await request.json();
   const nextStatus = String(body.status || '').trim();
   if (!nextStatus) return json({ status: 'error', message: 'status is required.' }, 400);
@@ -572,7 +600,7 @@ const updateOrderStatus = async (request, env, orderId) => {
   const rows = await db(env).update(schema.orders).set({ status: nextStatus })
     .where(eq(schema.orders.orderId, orderId)).returning({ id: schema.orders.id });
   if (rows.length === 0) return json({ status: 'error', message: `Order with ID ${orderId} not found.` }, 404);
-  return ok({ message: 'Order status updated successfully.', orderId, orderStatus: nextStatus });
+  return ok({ message: 'Order status updated successfully.', orderId, orderStatus: nextStatus, storage: 'neon' });
 };
 
 // ---- Enquiries ----
@@ -607,7 +635,12 @@ const getEnquiries = async (env) => {
   if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
   await ensureEnquiriesColumns(env);
   const rows = await db(env).select().from(schema.enquiries).orderBy(desc(schema.enquiries.createdAt), desc(schema.enquiries.id)).limit(500);
-  return ok({ enquiries: rows, storage: 'neon' });
+  const enquiries = rows.map((row) => ({
+    ...row,
+    price: row.price || '',
+    status: row.status || 'Verified',
+  }));
+  return ok({ enquiries, storage: 'neon' });
 };
 
 const saveEnquiry = async (request, env) => {
@@ -655,7 +688,7 @@ const saveEnquiry = async (request, env) => {
     );
     crmSynced = Boolean(crmResult.sent);
   }
-  return ok({ message: 'Enquiry saved successfully.', enquiry: savedRow, crmSynced });
+  return ok({ message: 'Enquiry saved successfully.', enquiry: savedRow, crmSynced, storage: 'neon' });
 };
 
 // ---- Page Visits & Organic Traffic ----
@@ -745,7 +778,15 @@ const getTrafficAnalytics = async (env, url) => {
 
 export async function handleUserDataRoute(request, env, url) {
   const segments = url.pathname.replace(/^\/api\/user-data\/?/, '').split('/').filter(Boolean);
-  const [resource, id, sub] = segments;
+  const [resource, rawId, sub] = segments;
+  let id = rawId;
+  if (rawId) {
+    try {
+      id = decodeURIComponent(rawId);
+    } catch {
+      id = rawId;
+    }
+  }
   const method = request.method;
 
   try {

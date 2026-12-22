@@ -45,6 +45,14 @@ export async function handleAdminAuthRoute(request, env, url) {
   }
 
   if (path === 'login' && request.method === 'POST') {
+    if (!getWorkerDatabaseUrl(env)) {
+      return json({
+        status: 'error',
+        code: 'NEON_DATABASE_NOT_CONFIGURED',
+        storage: storageStatus,
+        message: 'Neon PostgreSQL (DATABASE_URL) is not configured on this server.',
+      }, 503);
+    }
     const body = await request.json();
     const password = body?.password;
     const storedHash = await getAdminPasswordHash(env);
@@ -74,6 +82,14 @@ export async function handleAdminAuthRoute(request, env, url) {
       return json({ status: 'error', message: 'New password must be between 8 and 128 characters.' }, 400);
     }
 
+    if (!getWorkerDatabaseUrl(env)) {
+      return json({
+        status: 'error',
+        code: 'NEON_DATABASE_NOT_CONFIGURED',
+        storage: storageStatus,
+        message: 'Neon PostgreSQL (DATABASE_URL) is not configured on this server.',
+      }, 503);
+    }
     const storedHash = await getAdminPasswordHash(env);
     if (!storedHash || !(await verifyAdminPassword(currentPassword, storedHash))) {
       return json({ status: 'error', message: 'Current password is incorrect.' }, 400);

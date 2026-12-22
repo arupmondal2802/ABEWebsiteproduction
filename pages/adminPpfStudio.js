@@ -141,7 +141,7 @@ const renderNeonStorageBanner = () => {
         return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — All PPF, Ceramic &amp; Graphene packages, pricing tiers, coverage plans, and panel specs are stored permanently in Neon.</div>`;
     }
     if (ppfStorageMode === 'unconfigured' || ppfStorageMode === 'preview-cache') {
-        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Viewing built-in defaults only. Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to permanently save packages, pricing tiers, and coverage details.</div>`;
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected on this server (<code>DATABASE_URL</code> missing here — Cloudflare Worker secrets are separate from AI Studio preview secrets). Add <code>DATABASE_URL</code> in this environment's Secrets, or redeploy your updated app to Cloudflare to save permanently on <code>abigengine.in</code>.</div>`;
     }
     return '';
 };

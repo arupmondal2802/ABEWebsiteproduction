@@ -4,8 +4,21 @@ import { neon, Pool } from '@neondatabase/serverless';
 import * as schema from '../db/schema.ts';
 
 export const getWorkerDatabaseUrl = (env) => {
-  const raw = String(env?.DATABASE_URL || env?.NEON_DATABASE_URL || '').trim();
-  return raw || '';
+  const raw = String(env?.DATABASE_URL || env?.NEON_DATABASE_URL || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+  if (
+    lower === 'placeholder' ||
+    lower.includes('placeholder') ||
+    lower.includes('your_database') ||
+    lower.includes('your-database')
+  ) {
+    return '';
+  }
+  return raw;
 };
 
 // One HTTP round-trip per query, no persistent connection — used for every route except the one

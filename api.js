@@ -60,6 +60,10 @@ const handleSessionExpired = () => {
   }
 };
 
+const handleAdminSessionExpired = () => {
+  adminBearerToken = '';
+};
+
 // Silent GET — mirrors the old pattern of background-loading public data: log and fall back
 // rather than surfacing an error notification for read-only, non-critical fetches.
 const apiGet = async (path, fallback) => {
@@ -77,7 +81,8 @@ const apiGet = async (path, fallback) => {
 
 const apiAdminGet = async (path, fallback) => {
   try {
-    const response = await fetch(path, { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+    const response = await fetch(path, { method: 'GET', headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' });
+    if (response.status === 401) handleAdminSessionExpired();
     if (!response.ok) throw new Error(`Server responded with ${response.status}`);
     const data = await response.json();
     if (data.status !== 'success') throw new Error(data.message);
@@ -112,7 +117,18 @@ const apiWrite = async (method, path, payload, loadingMessage, { suppressErrorTo
       body: JSON.stringify(payload ?? {}),
     });
     const result = await response.json().catch(() => ({}));
-    if (response.status === 401) handleSessionExpired();
+    if (response.status === 401) {
+      const isAdminPath =
+        path.startsWith('/api/admin/') ||
+        path.startsWith('/api/content/') ||
+        path.startsWith('/api/user-data/hubs') ||
+        path.startsWith('/api/user-data/slot-blocks') ||
+        path.startsWith('/api/user-data/coupons') ||
+        path.startsWith('/api/user-data/addon-availability') ||
+        (method === 'PATCH' && path.startsWith('/api/user-data/orders/'));
+      if (isAdminPath) handleAdminSessionExpired();
+      else handleSessionExpired();
+    }
     if (!response.ok || (result.status !== 'success' && result.status !== 'notFound')) {
       const errMsg = result.message || `Server responded with ${response.status}`;
       if (!suppressErrorToast) {
@@ -197,9 +213,9 @@ const buildFetchError = (response, data, fallbackMessage) => {
 };
 
 export const fetchAdminOrders = async ({ withMeta = false } = {}) => {
-  const response = await fetch('/api/user-data/orders', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+  const response = await fetch('/api/user-data/orders', { method: 'GET', headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) handleSessionExpired();
+  if (response.status === 401) handleAdminSessionExpired();
   if (!response.ok || data.status !== 'success') {
     throw buildFetchError(response, data, `Server responded with ${response.status}`);
   }
@@ -240,9 +256,9 @@ export const saveEnquiry = async (enquiryData, { silent = false, returnDetails =
 };
 
 export const fetchEnquiries = async ({ withMeta = false } = {}) => {
-  const response = await fetch('/api/user-data/enquiries', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+  const response = await fetch('/api/user-data/enquiries', { method: 'GET', headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) handleSessionExpired();
+  if (response.status === 401) handleAdminSessionExpired();
   if (!response.ok || data.status !== 'success') {
     throw buildFetchError(response, data, `Server responded with ${response.status}`);
   }
@@ -251,9 +267,9 @@ export const fetchEnquiries = async ({ withMeta = false } = {}) => {
 };
 
 export const fetchAdminCustomers = async ({ withMeta = false } = {}) => {
-  const response = await fetch('/api/user-data/customers', { method: 'GET', headers: authHeaders(), credentials: 'same-origin' });
+  const response = await fetch('/api/user-data/customers', { method: 'GET', headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) handleSessionExpired();
+  if (response.status === 401) handleAdminSessionExpired();
   if (!response.ok || data.status !== 'success') {
     throw buildFetchError(response, data, `Server responded with ${response.status}`);
   }
@@ -280,9 +296,10 @@ export const fetchAdminTraffic = async ({ days = '30', channel = 'all' } = {}) =
     method: 'GET',
     headers: authHeaders(),
     credentials: 'same-origin',
+    cache: 'no-store',
   });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) handleSessionExpired();
+  if (response.status === 401) handleAdminSessionExpired();
   if (!response.ok || data.status !== 'success') {
     throw new Error(data.message || `Server responded with ${response.status}`);
   }
@@ -425,12 +442,13 @@ export const adminCheckSessionStatus = async () => {
       method: 'GET',
       headers: authHeaders(),
       credentials: 'same-origin',
+      cache: 'no-store',
     });
     const result = await response.json().catch(() => ({}));
     if (response.ok && result.status === 'success') {
       return {
         authenticated: Boolean(result.authenticated),
-        storage: result.storage || 'neon',
+        storage: result.storage || 'unknown',
         needsSetup: false,
         devManagerEligible: Boolean(result.devManagerEligible),
       };
@@ -532,8 +550,7 @@ export const bulkSaveServices = async (services, onProgress) => {
       });
       const result = await response.json().catch(() => ({}));
       if (response.status === 401) {
-        adminBearerToken = '';
-        handleSessionExpired();
+        handleAdminSessionExpired();
       }
       if (!response.ok || result.status !== 'success') {
         failedCount += chunk.length;
@@ -695,7 +712,7 @@ export const bulkSaveCarDatabase = async (rows, onProgress = null) => {
         body: JSON.stringify({ rows: chunk }),
       });
       const result = await response.json().catch(() => ({}));
-      if (response.status === 401) handleSessionExpired();
+      if (response.status === 401) handleAdminSessionExpired();
       if (!response.ok || result.status !== 'success') {
         failedCount += chunk.length;
         if (result.storage) storage = result.storage;

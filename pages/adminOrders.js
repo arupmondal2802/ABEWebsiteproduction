@@ -22,6 +22,12 @@ let expandedOrderIds = new Set();
 let isLoading = false;
 let loadError = '';
 let ordersStorageMode = 'unknown';
+let lastSyncedAt = null;
+
+const formatLastSynced = () => {
+    if (!lastSyncedAt) return '';
+    return ` · Last synced ${lastSyncedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+};
 
 export const setOrdersStorageMode = (mode) => {
     ordersStorageMode = mode || 'unknown';
@@ -29,10 +35,10 @@ export const setOrdersStorageMode = (mode) => {
 
 const renderOrdersStorageBanner = () => {
     if (ordersStorageMode === 'neon') {
-        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Live orders synced directly from Neon.</div>`;
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Live orders synced directly from Neon${formatLastSynced()}.</div>`;
     }
     if (ordersStorageMode === 'preview-cache' || ordersStorageMode === 'unconfigured') {
-        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Showing local preview storage only (real customer orders live in Neon). Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to sync live orders.</div>`;
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected on this server (<code>DATABASE_URL</code> missing here — Cloudflare Worker secrets are separate from AI Studio preview secrets). Add <code>DATABASE_URL</code> in this environment's Secrets to sync live orders, or redeploy your updated app to Cloudflare to view them on <code>abigengine.in</code>.</div>`;
     }
     return '';
 };
@@ -489,6 +495,7 @@ export const loadOrdersData = async (hubs = []) => {
         ]);
         rawOrdersCache = Array.isArray(ordersRes?.orders) ? ordersRes.orders : [];
         if (ordersRes?.storage) ordersStorageMode = ordersRes.storage;
+        lastSyncedAt = new Date();
         if (Array.isArray(fetchedHubs) && fetchedHubs.length > 0) {
             hubsLookup = new Map(fetchedHubs.map((h) => [String(h.hubId), h.name || h.hubId]));
         }

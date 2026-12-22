@@ -119,7 +119,7 @@ const renderCarStorageBadge = () => {
         return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — CSV uploads and brand/model/variant edits save permanently to your live Neon database.</div>`;
     }
     if (carDbStorageMode === 'preview-cache' || carDbStorageMode === 'unconfigured') {
-        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Browsing cached preview data only. Add your Neon <code>DATABASE_URL</code> to Secrets (or <code>.env.local</code>) so CSV uploads save permanently in Neon and never vanish on restart.</div>`;
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected on this server (<code>DATABASE_URL</code> missing here — Cloudflare Worker secrets are separate from AI Studio preview secrets). Add <code>DATABASE_URL</code> in this environment's Secrets so CSV uploads save permanently in Neon, or manage them on your redeployed Cloudflare site.</div>`;
     }
     return '';
 };

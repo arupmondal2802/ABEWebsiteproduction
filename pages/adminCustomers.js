@@ -7,6 +7,12 @@ let searchQuery = '';
 let isLoading = false;
 let loadError = '';
 let customersStorageMode = 'unknown';
+let lastSyncedAt = null;
+
+const formatLastSynced = () => {
+    if (!lastSyncedAt) return '';
+    return ` · Last synced ${lastSyncedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+};
 
 export const setCustomersStorageMode = (mode) => {
     customersStorageMode = mode || 'unknown';
@@ -14,10 +20,10 @@ export const setCustomersStorageMode = (mode) => {
 
 const renderCustomersStorageBanner = () => {
     if (customersStorageMode === 'neon') {
-        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Registered customers synced directly from Neon.</div>`;
+        return `<div class="admin-bulk-storage-badge neon"><i class="fas fa-database"></i> Connected to Neon PostgreSQL — Registered customers synced directly from Neon${formatLastSynced()}.</div>`;
     }
     if (customersStorageMode === 'preview-cache' || customersStorageMode === 'unconfigured') {
-        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected (<code>DATABASE_URL</code> missing) — Showing local preview storage only (real customers live in Neon). Add your Neon <code>DATABASE_URL</code> in Secrets (or <code>.env.local</code>) to sync live customers.</div>`;
+        return `<div class="admin-bulk-storage-badge preview"><i class="fas fa-exclamation-triangle"></i> Neon PostgreSQL Not Connected on this server (<code>DATABASE_URL</code> missing here — Cloudflare Worker secrets are separate from AI Studio preview secrets). Add <code>DATABASE_URL</code> in this environment's Secrets to sync live customers, or redeploy your updated app to Cloudflare to view them on <code>abigengine.in</code>.</div>`;
     }
     return '';
 };
@@ -235,6 +241,7 @@ export const loadCustomersData = async () => {
         const res = await api.fetchAdminCustomers({ withMeta: true });
         customersCache = Array.isArray(res?.customers) ? res.customers : [];
         if (res?.storage) customersStorageMode = res.storage;
+        lastSyncedAt = new Date();
     } catch (error) {
         console.error('Failed to load admin customers:', error);
         if (error?.code === 'NEON_DATABASE_NOT_CONFIGURED') customersStorageMode = 'unconfigured';

@@ -6756,15 +6756,30 @@ body[data-theme="dark"] .dev-manager-pill {
     color: #F8BF2A;
 }
 
+header.ppf-hero-grid,
 .ppf-hero-grid {
+    width: 100%;
+    min-height: 0;
+    padding: 0;
     display: grid;
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
     gap: 40px;
     align-items: stretch;
+    justify-content: normal;
+    text-align: left;
+    overflow: visible;
     margin-bottom: 64px;
 }
 
+header.ppf-hero-grid::before {
+    content: none;
+    display: none;
+    background: none;
+}
+
 .ppf-hero-copy {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -6884,6 +6899,8 @@ body[data-theme="dark"] .dev-manager-pill {
 
 /* Cloudflare Media Slots + Zero-Broken-Image Fallback */
 .ppf-hero-visual {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: stretch;
 }
@@ -7858,6 +7875,7 @@ body[data-theme="dark"] .ppf-panel-list {
 }
 
 @media (max-width: 992px) {
+    header.ppf-hero-grid,
     .ppf-hero-grid,
     .ppf-guide-grid,
     .ppf-workflow-layout,

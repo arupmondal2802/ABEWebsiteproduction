@@ -223,13 +223,23 @@ export const fetchAdminOrders = async ({ withMeta = false } = {}) => {
   return withMeta ? { orders, storage: data.storage || '' } : orders;
 };
 
-export const updateOrderStatus = async (orderId, status) => {
+export const updateOrderStatus = async (orderId, status, { returnDetails = false, silent = false, suppressErrorToast = false } = {}) => {
   const result = await apiWrite(
     'PATCH',
     `/api/user-data/orders/${encodeURIComponent(orderId)}/status`,
     { status },
-    'Updating order status...'
+    silent ? null : 'Updating order status...',
+    { suppressErrorToast }
   );
+  if (returnDetails) {
+    return {
+      success: result.success,
+      orderStatus: result.data?.orderStatus || status,
+      storage: result.data?.storage || '',
+      message: result.message || result.data?.message || '',
+      status: result.status || 0,
+    };
+  }
   return result.success;
 };
 

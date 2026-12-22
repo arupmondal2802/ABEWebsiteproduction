@@ -1217,9 +1217,10 @@ app.post('/api/user-data/orders', async (req, res) => {
 app.patch('/api/user-data/orders/:orderId/status', requireExpressAdmin, async (req, res) => {
     try {
         const orderId = String(req.params.orderId || '').trim();
-        const nextStatus = String(req.body?.status || '').trim();
+        const rawStatus = String(req.body?.status || '').trim();
         if (!orderId) return res.status(400).json({ status: 'error', message: 'Order ID is required.' });
-        if (!ALLOWED_ORDER_STATUSES.includes(nextStatus)) {
+        const nextStatus = ALLOWED_ORDER_STATUSES.find((s) => s.toLowerCase() === rawStatus.toLowerCase()) || '';
+        if (!nextStatus) {
             return res.status(400).json({ status: 'error', message: `Invalid status. Allowed: ${ALLOWED_ORDER_STATUSES.join(', ')}` });
         }
         const dbUrl = getConfiguredDatabaseUrl();

@@ -588,11 +588,12 @@ const getOrders = async (_request, env) => {
 
 const updateOrderStatus = async (request, env, orderId) => {
   if (!getWorkerDatabaseUrl(env)) return neonNotConfigured();
-  const body = await request.json();
-  const nextStatus = String(body.status || '').trim();
-  if (!nextStatus) return json({ status: 'error', message: 'status is required.' }, 400);
-  if (!ALLOWED_ORDER_STATUSES.includes(nextStatus)) {
-    return json({ status: 'error', message: `Invalid status "${nextStatus}".` }, 400);
+  const body = await request.json().catch(() => ({}));
+  const rawStatus = String(body?.status || '').trim();
+  if (!rawStatus) return json({ status: 'error', message: 'status is required.' }, 400);
+  const nextStatus = ALLOWED_ORDER_STATUSES.find((s) => s.toLowerCase() === rawStatus.toLowerCase()) || '';
+  if (!nextStatus) {
+    return json({ status: 'error', message: `Invalid status "${rawStatus}". Allowed: ${ALLOWED_ORDER_STATUSES.join(', ')}` }, 400);
   }
   // Updates every line item sharing this order_id (the old Apps Script only patched the first
   // matching row, silently leaving other line items in a multi-item order stale — fixed here

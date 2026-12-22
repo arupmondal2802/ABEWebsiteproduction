@@ -19,10 +19,27 @@ let searchQuery = '';
 let statusFilter = 'all';
 let typeFilter = 'all';
 let expandedOrderIds = new Set();
+let selectedOrderIds = new Set();
+let updatingOrderIds = new Set();
+let pendingCancelOrderId = null;
+let bulkStatusValue = 'Confirmed';
+let isBulkUpdating = false;
 let isLoading = false;
 let loadError = '';
 let ordersStorageMode = 'unknown';
 let lastSyncedAt = null;
+
+const normalizeOrderStatus = (raw) => {
+    const val = String(raw || '').trim();
+    if (!val) return 'Placed';
+    const matched = ORDER_STATUSES.find((s) => s.toLowerCase() === val.toLowerCase());
+    return matched || val;
+};
+
+const isKnownOrderStatus = (raw) => {
+    const val = String(raw || '').trim().toLowerCase();
+    return ORDER_STATUSES.some((s) => s.toLowerCase() === val);
+};
 
 const formatLastSynced = () => {
     if (!lastSyncedAt) return '';
@@ -121,7 +138,8 @@ const groupOrdersByOrderId = (rows) => {
     const map = new Map();
     for (const row of (rows || [])) {
         if (!row) continue;
-        const orderId = String(row.orderId || `row-${row.id || Date.now()}`);
+        const hasRealOrderId = Boolean(row.orderId && String(row.orderId).trim());
+        const orderId = hasRealOrderId ? String(row.orderId).trim() : `row-${row.id || Date.now()}`;
         const existing = map.get(orderId);
         const addons = parseAddonsList(row.itemAddons);
         const lineItem = {
@@ -138,13 +156,14 @@ const groupOrdersByOrderId = (rows) => {
         if (!existing) {
             map.set(orderId, {
                 orderId,
+                hasRealOrderId,
                 userId: String(row.userId || '').replace(/\D/g, '').slice(-10),
                 userName: row.userName || 'Customer',
                 orderDate: row.orderDate || '',
                 totalAmount: Number(row.totalAmount) || 0,
                 paymentMethod: row.paymentMethod || '—',
                 razorpayPaymentId: row.razorpayPaymentId || '',
-                status: row.status || 'Placed',
+                status: normalizeOrderStatus(row.status),
                 shippingAddress: row.shippingAddress || '',
                 car_brand: row.car_brand || '',
                 car_model: row.car_model || '',
@@ -251,9 +270,12 @@ const renderOrderDetailRow = (order) => {
         order.car_reg_no ? `Reg: ${order.car_reg_no}` : '',
     ].filter(Boolean);
 
+    const isUpdating = updatingOrderIds.has(order.orderId);
+    const isPendingCancel = pendingCancelOrderId === order.orderId;
+
     return `
         <tr class="admin-order-detail-row">
-            <td colspan="7">
+            <td colspan="8">
                 <div class="admin-order-detail-grid">
                     <div class="admin-order-detail-panel">
                         <h4>Booked Items (${order.items.length})</h4>
@@ -307,6 +329,25 @@ const renderOrderDetailRow = (order) => {
                                 <dd>${escapeHtml(order.shippingAddress || 'Not provided')}</dd>
                             </div>
                         </dl>
+                        ${order.hasRealOrderId ? `
+                            <div class="admin-order-detail-status-box">
+                                <span class="admin-order-detail-status-label">Update Order Status Manually</span>
+                                <div class="admin-order-status-actions">
+                                    ${ORDER_STATUSES.map((st) => {
+                                        const isActive = order.status === st;
+                                        const isCancel = st === 'Cancelled';
+                                        return `<button type="button" class="admin-order-status-btn ${isActive ? 'active' : ''} ${isCancel ? 'danger' : ''}" data-order-id="${escapeHtml(order.orderId)}" data-status="${escapeHtml(st)}" ${isActive || isUpdating ? 'disabled' : ''}>${escapeHtml(st)}</button>`;
+                                    }).join('')}
+                                </div>
+                                ${isPendingCancel ? `
+                                    <div class="admin-order-cancel-confirm">
+                                        <span>Cancel order #${escapeHtml(order.orderId)}?</span>
+                                        <button type="button" class="admin-btn-sm danger confirm-cancel-order-btn" data-order-id="${escapeHtml(order.orderId)}">Confirm Cancel</button>
+                                        <button type="button" class="admin-btn-sm dismiss-cancel-order-btn" data-order-id="${escapeHtml(order.orderId)}">Keep</button>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        ` : '<p class="admin-order-sub" style="margin-top:10px">Status cannot be edited because this record has no Order ID.</p>'}
                     </div>
                 </div>
             </td>
@@ -347,11 +388,36 @@ const renderOrdersContent = () => {
         return '<p class="admin-empty">No orders match the active filters.</p>';
     }
 
+    const selectableFiltered = filtered.filter((o) => o.hasRealOrderId);
+    const allFilteredSelected =
+        selectableFiltered.length > 0 && selectableFiltered.every((o) => selectedOrderIds.has(o.orderId));
+    const selectedCount = selectedOrderIds.size;
+
+    const bulkBarHtml = selectedCount > 0 ? `
+        <div class="admin-orders-bulk-bar">
+            <span class="admin-orders-bulk-count"><strong>${selectedCount}</strong> order${selectedCount === 1 ? '' : 's'} selected</span>
+            <div class="admin-orders-bulk-controls">
+                <label for="bulk-order-status-select">Change status to:</label>
+                <select id="bulk-order-status-select" class="admin-order-status-select" ${isBulkUpdating ? 'disabled' : ''}>
+                    ${ORDER_STATUSES.map((st) => `<option value="${escapeHtml(st)}" ${bulkStatusValue === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
+                </select>
+                <button type="button" class="admin-btn-sm primary" id="apply-bulk-order-status-btn" ${isBulkUpdating ? 'disabled' : ''}>
+                    ${isBulkUpdating ? 'Updating...' : 'Apply Status'}
+                </button>
+                <button type="button" class="admin-btn-sm" id="clear-order-selection-btn" ${isBulkUpdating ? 'disabled' : ''}>Clear</button>
+            </div>
+        </div>
+    ` : '';
+
     return `
+        ${bulkBarHtml}
         <div class="admin-table-wrap">
             <table class="admin-table admin-orders-table">
                 <thead>
                     <tr>
+                        <th class="admin-order-check-col">
+                            <input type="checkbox" id="orders-select-all" class="admin-order-checkbox" aria-label="Select all visible orders" ${allFilteredSelected ? 'checked' : ''} ${selectableFiltered.length === 0 ? 'disabled' : ''}>
+                        </th>
                         <th>Order</th>
                         <th>Customer</th>
                         <th>Items &amp; Slot</th>
@@ -364,8 +430,12 @@ const renderOrdersContent = () => {
                 <tbody>
                     ${filtered.map((order) => {
                         const isExpanded = expandedOrderIds.has(order.orderId);
+                        const isSelected = selectedOrderIds.has(order.orderId);
+                        const isUpdating = updatingOrderIds.has(order.orderId);
+                        const isPendingCancel = pendingCancelOrderId === order.orderId;
                         const mobileDigits = order.userId;
                         const statusClass = statusToClass(order.status);
+                        const hasLegacyStatus = !isKnownOrderStatus(order.status);
                         const itemSummaryHtml = order.items.map((item) => {
                             const addonText = item.addons.length > 0 ? ` <span class="admin-order-addon-note">+${item.addons.length} add-on</span>` : '';
                             return `<div class="admin-order-item-line">${escapeHtml(item.itemName)} <span>&times; ${item.itemQuantity}</span>${addonText}</div>`;
@@ -376,7 +446,10 @@ const renderOrdersContent = () => {
                             : 'Direct Delivery / No slot';
 
                         return `
-                        <tr class="${String(order.status).toLowerCase() === 'cancelled' ? 'row-inactive' : ''}">
+                        <tr class="${String(order.status).toLowerCase() === 'cancelled' ? 'row-inactive' : ''} ${isSelected ? 'row-selected' : ''}">
+                            <td class="admin-order-check-col">
+                                <input type="checkbox" class="admin-order-checkbox order-row-checkbox" data-order-id="${escapeHtml(order.orderId)}" aria-label="Select order ${escapeHtml(order.orderId)}" ${isSelected ? 'checked' : ''} ${!order.hasRealOrderId || isBulkUpdating ? 'disabled' : ''}>
+                            </td>
                             <td>
                                 <div class="admin-order-id">#${escapeHtml(order.orderId)}</div>
                                 <div class="admin-lead-date">${escapeHtml(formatOrderDateTime(order.orderDate))}</div>
@@ -415,12 +488,20 @@ const renderOrdersContent = () => {
                             <td class="admin-order-amount">${escapeHtml(formatCurrency(order.totalAmount))}</td>
                             <td>
                                 <span class="admin-order-status ${statusClass}">${escapeHtml(order.status)}</span>
+                                ${isUpdating ? '<div class="admin-order-saving-note">Saving...</div>' : ''}
                             </td>
                             <td>
                                 <div class="admin-order-manage-cell">
-                                    <select class="admin-order-status-select" data-order-id="${escapeHtml(order.orderId)}" aria-label="Update status for order ${escapeHtml(order.orderId)}">
+                                    <select class="admin-order-status-select ${isUpdating ? 'is-saving' : ''}" data-order-id="${escapeHtml(order.orderId)}" aria-label="Update status for order ${escapeHtml(order.orderId)}" ${!order.hasRealOrderId || isUpdating || isBulkUpdating ? 'disabled' : ''}>
+                                        ${hasLegacyStatus ? `<option value="${escapeHtml(order.status)}" selected disabled>${escapeHtml(order.status)} (legacy)</option>` : ''}
                                         ${ORDER_STATUSES.map((st) => `<option value="${escapeHtml(st)}" ${order.status === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
                                     </select>
+                                    ${isPendingCancel ? `
+                                        <div class="admin-order-cancel-confirm compact">
+                                            <button type="button" class="admin-btn-sm danger confirm-cancel-order-btn" data-order-id="${escapeHtml(order.orderId)}">Cancel Order</button>
+                                            <button type="button" class="admin-btn-sm dismiss-cancel-order-btn" data-order-id="${escapeHtml(order.orderId)}">Keep</button>
+                                        </div>
+                                    ` : ''}
                                     <button type="button" class="admin-btn-sm toggle-order-details-btn" data-order-id="${escapeHtml(order.orderId)}">
                                         ${isExpanded ? 'Hide' : 'Details'}
                                     </button>
@@ -512,9 +593,103 @@ export const loadOrdersData = async (hubs = []) => {
     }
 };
 
+const updateBannerUI = () => {
+    const bannerEl = document.getElementById('admin-orders-storage-banner');
+    if (bannerEl) bannerEl.innerHTML = renderOrdersStorageBanner();
+};
+
+const applyOrderStatusChange = async (orderId, rawNextStatus) => {
+    const nextStatus = normalizeOrderStatus(rawNextStatus);
+    if (!orderId || !isKnownOrderStatus(nextStatus)) return;
+    const currentRow = rawOrdersCache.find((o) => String(o.orderId || '').trim() === orderId);
+    if (!currentRow) return;
+    const prevStatus = normalizeOrderStatus(currentRow.status);
+    if (prevStatus === nextStatus) return;
+
+    pendingCancelOrderId = null;
+    updatingOrderIds.add(orderId);
+    refreshOrdersUI();
+
+    const result = await api.updateOrderStatus(orderId, nextStatus, {
+        returnDetails: true,
+        silent: true,
+        suppressErrorToast: true,
+    });
+
+    updatingOrderIds.delete(orderId);
+
+    if (result.success) {
+        const confirmedStatus = normalizeOrderStatus(result.orderStatus || nextStatus);
+        rawOrdersCache = rawOrdersCache.map((row) =>
+            String(row.orderId || '').trim() === orderId ? { ...row, status: confirmedStatus } : row
+        );
+        if (result.storage) ordersStorageMode = result.storage;
+        lastSyncedAt = new Date();
+        updateBannerUI();
+        showNotification(`Order #${orderId} updated to ${confirmedStatus}.`, 'success');
+    } else {
+        showNotification(result.message || `Could not update status for order #${orderId}.`, 'error');
+    }
+
+    refreshOrdersUI();
+};
+
+const applyBulkOrderStatusUpdate = async () => {
+    const targets = Array.from(selectedOrderIds);
+    const nextStatus = normalizeOrderStatus(bulkStatusValue);
+    if (targets.length === 0 || !isKnownOrderStatus(nextStatus) || isBulkUpdating) return;
+
+    isBulkUpdating = true;
+    pendingCancelOrderId = null;
+    targets.forEach((id) => updatingOrderIds.add(id));
+    refreshOrdersUI();
+
+    let updatedCount = 0;
+    let failedCount = 0;
+    let lastErrorMessage = '';
+
+    for (const orderId of targets) {
+        const res = await api.updateOrderStatus(orderId, nextStatus, {
+            returnDetails: true,
+            silent: true,
+            suppressErrorToast: true,
+        });
+        updatingOrderIds.delete(orderId);
+        if (res.success) {
+            const confirmedStatus = normalizeOrderStatus(res.orderStatus || nextStatus);
+            rawOrdersCache = rawOrdersCache.map((row) =>
+                String(row.orderId || '').trim() === orderId ? { ...row, status: confirmedStatus } : row
+            );
+            selectedOrderIds.delete(orderId);
+            if (res.storage) ordersStorageMode = res.storage;
+            updatedCount += 1;
+        } else {
+            failedCount += 1;
+            if (res.message) lastErrorMessage = res.message;
+        }
+    }
+
+    isBulkUpdating = false;
+    if (updatedCount > 0) {
+        lastSyncedAt = new Date();
+        updateBannerUI();
+    }
+
+    if (failedCount === 0) {
+        showNotification(`Updated ${updatedCount} order${updatedCount === 1 ? '' : 's'} to ${nextStatus}.`, 'success');
+    } else if (updatedCount > 0) {
+        showNotification(`Updated ${updatedCount} order(s), but ${failedCount} failed: ${lastErrorMessage || 'Try again.'}`, 'error');
+    } else {
+        showNotification(lastErrorMessage || 'Failed to update selected orders.', 'error');
+    }
+
+    refreshOrdersUI();
+};
+
 export const bindOrdersListeners = (container) => {
     container.addEventListener('click', async (e) => {
         if (e.target.closest('#refresh-orders-btn')) {
+            pendingCancelOrderId = null;
             await loadOrdersData();
             return;
         }
@@ -525,6 +700,39 @@ export const bindOrdersListeners = (container) => {
             if (expandedOrderIds.has(orderId)) expandedOrderIds.delete(orderId);
             else expandedOrderIds.add(orderId);
             refreshOrdersUI();
+            return;
+        }
+        const statusBtn = e.target.closest('.admin-order-status-btn');
+        if (statusBtn) {
+            const orderId = statusBtn.dataset.orderId;
+            const nextStatus = statusBtn.dataset.status;
+            if (!orderId || !nextStatus) return;
+            if (nextStatus === 'Cancelled') {
+                pendingCancelOrderId = orderId;
+                refreshOrdersUI();
+                return;
+            }
+            await applyOrderStatusChange(orderId, nextStatus);
+            return;
+        }
+        const confirmCancelBtn = e.target.closest('.confirm-cancel-order-btn');
+        if (confirmCancelBtn) {
+            const orderId = confirmCancelBtn.dataset.orderId;
+            await applyOrderStatusChange(orderId, 'Cancelled');
+            return;
+        }
+        if (e.target.closest('.dismiss-cancel-order-btn')) {
+            pendingCancelOrderId = null;
+            refreshOrdersUI();
+            return;
+        }
+        if (e.target.closest('#clear-order-selection-btn')) {
+            selectedOrderIds.clear();
+            refreshOrdersUI();
+            return;
+        }
+        if (e.target.closest('#apply-bulk-order-status-btn')) {
+            await applyBulkOrderStatusUpdate();
         }
     });
 
@@ -546,28 +754,46 @@ export const bindOrdersListeners = (container) => {
             refreshOrdersUI();
             return;
         }
-        if (e.target.classList.contains('admin-order-status-select')) {
+        if (e.target.id === 'bulk-order-status-select') {
+            bulkStatusValue = e.target.value || 'Confirmed';
+            return;
+        }
+        if (e.target.id === 'orders-select-all') {
+            const checked = e.target.checked;
+            const visibleSelectable = getFilteredOrders(groupOrdersByOrderId(rawOrdersCache)).filter((o) => o.hasRealOrderId);
+            if (checked) {
+                visibleSelectable.forEach((o) => selectedOrderIds.add(o.orderId));
+            } else {
+                visibleSelectable.forEach((o) => selectedOrderIds.delete(o.orderId));
+            }
+            refreshOrdersUI();
+            return;
+        }
+        if (e.target.classList.contains('order-row-checkbox')) {
+            const orderId = e.target.dataset.orderId;
+            if (!orderId) return;
+            if (e.target.checked) selectedOrderIds.add(orderId);
+            else selectedOrderIds.delete(orderId);
+            refreshOrdersUI();
+            return;
+        }
+        if (e.target.classList.contains('admin-order-status-select') && e.target.id !== 'bulk-order-status-select') {
             const selectEl = e.target;
             const orderId = selectEl.dataset.orderId;
             const nextStatus = selectEl.value;
             if (!orderId || !nextStatus) return;
 
-            const prevStatus = rawOrdersCache.find((o) => o.orderId === orderId)?.status || 'Placed';
+            const currentRow = rawOrdersCache.find((o) => String(o.orderId || '').trim() === orderId);
+            const prevStatus = normalizeOrderStatus(currentRow?.status);
             if (prevStatus === nextStatus) return;
 
-            selectEl.disabled = true;
-            const success = await api.updateOrderStatus(orderId, nextStatus);
-            selectEl.disabled = false;
-
-            if (success) {
-                rawOrdersCache = rawOrdersCache.map((row) =>
-                    row.orderId === orderId ? { ...row, status: nextStatus } : row
-                );
-                showNotification(`Order #${orderId} updated to ${nextStatus}.`, 'success');
+            if (nextStatus === 'Cancelled') {
+                pendingCancelOrderId = orderId;
                 refreshOrdersUI();
-            } else {
-                selectEl.value = prevStatus;
+                return;
             }
+
+            await applyOrderStatusChange(orderId, nextStatus);
         }
     });
 };

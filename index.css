@@ -5123,6 +5123,125 @@ body.dark-theme .admin-order-status.status-cancelled { color: #f87171; }
     word-break: break-word;
 }
 
+.admin-order-check-col {
+    width: 36px;
+    text-align: center;
+    padding-left: 10px !important;
+    padding-right: 6px !important;
+}
+.admin-order-checkbox {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: var(--brand-primary);
+}
+.admin-orders-table tr.row-selected > td {
+    background: rgba(59, 130, 246, 0.06);
+}
+.admin-orders-bulk-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    background: rgba(59, 130, 246, 0.08);
+}
+.admin-orders-bulk-count {
+    font-size: 13px;
+    color: var(--text-primary);
+}
+.admin-orders-bulk-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+.admin-order-status-select.is-saving {
+    opacity: 0.65;
+    cursor: wait;
+}
+.admin-order-saving-note {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 3px;
+}
+.admin-order-detail-status-box {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-secondary);
+}
+.admin-order-detail-status-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+.admin-order-status-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.admin-order-status-btn {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-secondary);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.admin-order-status-btn:hover:not(:disabled) {
+    border-color: var(--brand-primary);
+    color: var(--brand-primary);
+}
+.admin-order-status-btn.active {
+    background: var(--brand-primary);
+    border-color: var(--brand-primary);
+    color: #fff;
+}
+.admin-order-status-btn.danger:hover:not(:disabled) {
+    border-color: #ef4444;
+    color: #ef4444;
+}
+.admin-order-status-btn.danger.active {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #fff;
+}
+.admin-order-status-btn:disabled {
+    cursor: default;
+    opacity: 0.85;
+}
+.admin-order-cancel-confirm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.08);
+    font-size: 12px;
+    color: var(--text-primary);
+}
+.admin-order-cancel-confirm.compact {
+    margin-top: 2px;
+    padding: 4px;
+    gap: 4px;
+}
+
 @media (max-width: 768px) {
     .admin-orders-kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
